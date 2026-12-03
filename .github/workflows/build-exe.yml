@@ -28,7 +28,7 @@ steps:
       fi
 
       if [ ! -f "index.html" ]; then
-        echo "ERROR: Файл index.html не найден в репозитории!"
+        echo "ERROR: index.html not found!"
         ls -la
         exit 1
       fi
@@ -84,7 +84,8 @@ steps:
             "index.html"
           ],
           "win": {
-            "target": "portable"
+            "target": "portable",
+            "signAndEditExecutable": false
           },
           "portable": {
             "artifactName": "Epoch.exe"
