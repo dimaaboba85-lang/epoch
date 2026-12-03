@@ -1,0 +1,2746 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#0D1012">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>Epoch — Игра «Жизнь»</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-canvas: #0D1012;
+            --surface-glass: rgba(20, 25, 29, 0.80);
+            --surface-elevated: rgba(28, 35, 40, 0.90);
+            --border-subtle: rgba(255, 255, 255, 0.09);
+            --border-strong: rgba(255, 255, 255, 0.16);
+            --emerald-grad: linear-gradient(135deg, #10B981 0%, #14B8A6 100%);
+            --emerald-glow: 0 8px 26px rgba(16, 185, 129, 0.34);
+            --text-primary: #EDF2F4;
+            --text-muted: #8E9CA4;
+        }
+
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: var(--bg-canvas);
+            color: var(--text-primary);
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        #life-canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+            outline: none;
+        }
+
+        /* Floating glass panels inspired by Gemini + tactile matte hardware */
+        .glass-panel {
+            background: var(--surface-glass);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid var(--border-subtle);
+            box-shadow: 0 14px 36px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+        }
+
+        /* Tactile circular & pill buttons */
+        .tactile-btn {
+            background: rgba(255, 255, 255, 0.045);
+            border: 1px solid rgba(255, 255, 255, 0.09);
+            color: var(--text-primary);
+            transition: transform 0.14s ease, background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+            cursor: pointer;
+        }
+
+        .tactile-btn:hover:not(:disabled) {
+            background: rgba(255, 255, 255, 0.10);
+            border-color: rgba(255, 255, 255, 0.18);
+        }
+
+        .tactile-btn:active:not(:disabled) {
+            transform: scale(0.93);
+        }
+
+        .tactile-btn:disabled {
+            opacity: 0.35;
+            cursor: not-allowed;
+        }
+
+        .tactile-btn.active {
+            background: linear-gradient(135deg, rgba(16, 185, 129, 0.24), rgba(20, 184, 166, 0.18));
+            border-color: rgba(52, 211, 153, 0.55);
+            color: #34D399;
+            box-shadow: 0 0 16px rgba(16, 185, 129, 0.22);
+        }
+
+        /* Primary emerald gradient button */
+        .btn-emerald {
+            background: var(--emerald-grad);
+            color: #041D15;
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            box-shadow: var(--emerald-glow);
+            transition: transform 0.14s ease, filter 0.16s ease, box-shadow 0.16s ease;
+            cursor: pointer;
+        }
+
+        .btn-emerald:hover {
+            filter: brightness(1.08);
+            box-shadow: 0 10px 30px rgba(16, 185, 129, 0.45);
+        }
+
+        .btn-emerald:active {
+            transform: scale(0.95);
+        }
+
+        .btn-emerald.running {
+            background: linear-gradient(135deg, #F97316 0%, #FB923C 100%);
+            color: #1F0B02;
+            box-shadow: 0 8px 24px rgba(249, 115, 22, 0.36);
+        }
+
+        /* Tactile Range Slider */
+        input[type="range"].tactile-slider {
+            -webkit-appearance: none;
+            appearance: none;
+            height: 6px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.11);
+            outline: none;
+            cursor: pointer;
+        }
+
+        input[type="range"].tactile-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 15px;
+            height: 15px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #34D399, #14B8A6);
+            border: 2px solid #0D1012;
+            box-shadow: 0 0 10px rgba(16, 185, 129, 0.55);
+            transition: transform 0.14s ease;
+        }
+
+        input[type="range"].tactile-slider::-webkit-slider-thumb:hover {
+            transform: scale(1.18);
+        }
+
+        input[type="range"].tactile-slider::-moz-range-thumb {
+            width: 15px;
+            height: 15px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #34D399, #14B8A6);
+            border: 2px solid #0D1012;
+            box-shadow: 0 0 10px rgba(16, 185, 129, 0.55);
+        }
+
+        /* Clean numeric input without default spinners */
+        input[type="number"].fps-input::-webkit-outer-spin-button,
+        input[type="number"].fps-input::-webkit-inner-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+        input[type="number"].fps-input {
+            -moz-appearance: textfield;
+        }
+
+        /* Toggle Switch */
+        .toggle-track {
+            width: 44px;
+            height: 24px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.12);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            position: relative;
+            cursor: pointer;
+            transition: background-color 0.2s ease, border-color 0.2s ease;
+            flex-shrink: 0;
+        }
+
+        .toggle-track.on {
+            background: linear-gradient(135deg, #10B981, #14B8A6);
+            border-color: rgba(52, 211, 153, 0.6);
+        }
+
+        .toggle-thumb {
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: #EDF2F4;
+            position: absolute;
+            top: 2px;
+            left: 2px;
+            transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+        }
+
+        .toggle-track.on .toggle-thumb {
+            transform: translateX(20px);
+            background: #041D15;
+        }
+
+        /* Color swatch buttons */
+        .swatch-btn {
+            width: 26px;
+            height: 26px;
+            border-radius: 999px;
+            border: 2px solid rgba(255, 255, 255, 0.14);
+            cursor: pointer;
+            transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+        }
+
+        .swatch-btn:hover {
+            transform: scale(1.14);
+        }
+
+        .swatch-btn.selected {
+            border-color: #FFFFFF;
+            transform: scale(1.16);
+            box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.18);
+        }
+
+        /* Custom thin scrollbar */
+        .custom-scroll::-webkit-scrollbar {
+            width: 5px;
+            height: 5px;
+        }
+        .custom-scroll::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.16);
+            border-radius: 999px;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb:hover {
+            background: rgba(52, 211, 153, 0.45);
+        }
+
+        /* Global fixed tooltip */
+        #global-tooltip {
+            position: fixed;
+            z-index: 120;
+            pointer-events: none;
+            opacity: 0;
+            transform: translateY(4px) scale(0.97);
+            transition: opacity 0.14s ease, transform 0.14s ease;
+            background: rgba(13, 17, 20, 0.96);
+            border: 1px solid rgba(52, 211, 153, 0.35);
+            color: #EDF2F4;
+            padding: 6px 11px;
+            border-radius: 10px;
+            font-size: 12px;
+            font-weight: 500;
+            white-space: nowrap;
+            box-shadow: 0 10px 28px rgba(0, 0, 0, 0.6);
+        }
+
+        #global-tooltip.visible {
+            opacity: 1;
+            transform: translateY(0) scale(1);
+        }
+
+        /* Toast notification */
+        #toast-box {
+            transition: opacity 0.22s ease, transform 0.22s ease;
+        }
+    </style>
+</head>
+<body>
+    <!-- Interactive Infinite Canvas -->
+    <canvas id="life-canvas" tabindex="0"></canvas>
+
+    <!-- TOP-LEFT HUD: Only Generation, Living Cells & Cursor Coords -->
+    <div class="fixed top-3.5 left-3.5 z-20 flex items-center gap-2 pointer-events-none">
+        <div class="glass-panel pointer-events-auto rounded-full px-4 py-2 flex items-center gap-4">
+            <div class="flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34D399]" id="status-dot"></span>
+                <div class="flex items-baseline gap-1.5">
+                    <span data-i18n="hud_gen" class="text-[11px] uppercase tracking-wider text-[#8E9CA4] font-medium">Поколения</span>
+                    <span id="stat-gen" class="text-sm font-bold tabular-nums text-[#EDF2F4]">0</span>
+                </div>
+            </div>
+            <div class="w-[1px] h-4 bg-white/10"></div>
+            <div class="flex items-baseline gap-1.5">
+                <span data-i18n="hud_cells" class="text-[11px] uppercase tracking-wider text-[#8E9CA4] font-medium">Клетки</span>
+                <span id="stat-cells" class="text-sm font-bold tabular-nums text-[#34D399]">0</span>
+            </div>
+            <div class="hidden sm:block w-[1px] h-4 bg-white/10"></div>
+            <div id="stat-coords" class="hidden sm:block text-[11px] font-medium tabular-nums text-[#8E9CA4] min-w-[74px] text-center">x: 0, y: 0</div>
+        </div>
+    </div>
+
+    <!-- TOP-RIGHT HUD: Zoom Controls & Settings Gear -->
+    <div class="fixed top-3.5 right-3.5 z-20 flex items-center gap-2">
+        <!-- Camera Zoom Pill -->
+        <div class="glass-panel rounded-full p-1 flex items-center gap-1">
+            <button onclick="zoomByFactor(0.75)" data-tooltip-key="tip_zoom_out" class="tactile-btn w-8 h-8 rounded-full flex items-center justify-center">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" d="M5 12h14"/></svg>
+            </button>
+            <button onclick="centerOrigin()" id="zoom-label" data-tooltip-key="tip_center" class="px-2 h-8 rounded-full text-[11px] font-semibold tabular-nums text-[#EDF2F4] hover:bg-white/10 transition-colors min-w-[54px] text-center cursor-pointer">
+                100%
+            </button>
+            <button onclick="zoomByFactor(1.333)" data-tooltip-key="tip_zoom_in" class="tactile-btn w-8 h-8 rounded-full flex items-center justify-center">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" d="M12 5v14M5 12h14"/></svg>
+            </button>
+            <div class="w-[1px] h-4 bg-white/10 mx-0.5"></div>
+            <button onclick="fitAllCells()" data-tooltip-key="tip_fit" class="tactile-btn w-8 h-8 rounded-full flex items-center justify-center">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4"/>
+                </svg>
+            </button>
+        </div>
+
+        <!-- Quick Sound Mute/Unmute Button -->
+        <button id="btn-sound-quick" onclick="toggleSetting('soundEnabled')" data-tooltip-key="tip_sound_on" class="glass-panel tactile-btn w-10 h-10 rounded-full flex items-center justify-center hover:!border-emerald-400/50 hover:!text-emerald-300">
+            <svg id="icon-sound-on" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5z"/>
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14"/>
+            </svg>
+            <svg id="icon-sound-off" class="w-4 h-4 hidden text-[#8E9CA4]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5z"/>
+                <path stroke-linecap="round" stroke-linejoin="round" d="M23 9l-6 6M17 9l6 6"/>
+            </svg>
+        </button>
+
+        <!-- Settings Gear Button -->
+        <button onclick="openSettingsModal('settings')" data-tooltip-key="tip_settings" class="glass-panel tactile-btn w-10 h-10 rounded-full flex items-center justify-center hover:!border-emerald-400/50 hover:!text-emerald-300">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/>
+                <circle cx="12" cy="12" r="3"/>
+            </svg>
+        </button>
+    </div>
+
+    <!-- LEFT FLOATING COLOR PALETTE PANEL -->
+    <div class="fixed left-3.5 top-1/2 -translate-y-1/2 z-20 glass-panel rounded-full py-2.5 px-2 flex flex-col items-center gap-2">
+        <div id="color-palette" class="flex flex-col items-center gap-2"></div>
+        <div class="w-5 h-[1px] bg-white/15 my-0.5"></div>
+        <label data-tooltip-key="tip_custom_color" class="relative w-7 h-7 rounded-full cursor-pointer flex items-center justify-center border border-white/25 overflow-hidden hover:scale-110 transition-transform" style="background: conic-gradient(#10B981, #06B6D4, #3B82F6, #8B5CF6, #F43F5E, #F97316, #FACC15, #10B981);">
+            <input id="custom-color-input" type="color" value="#10B981" class="opacity-0 absolute inset-0 w-full h-full cursor-pointer">
+            <span class="w-2.5 h-2.5 rounded-full bg-[#0D1012] border border-white/60 pointer-events-none"></span>
+        </label>
+    </div>
+
+    <!-- PASTE PREVIEW FLOATING BAR (Visible in Paste Mode) -->
+    <div id="paste-bar" class="fixed top-16 left-1/2 -translate-x-1/2 z-30 hidden">
+        <div class="glass-panel rounded-full px-3 py-1.5 flex items-center gap-1.5 border border-emerald-400/35">
+            <span id="paste-title" class="text-xs font-semibold text-emerald-300 px-2">Вставка</span>
+            <div class="w-[1px] h-4 bg-white/15"></div>
+            <button onclick="rotateClipboard()" data-tooltip-key="tip_rotate" class="tactile-btn px-2.5 py-1 rounded-full text-xs font-medium flex items-center gap-1">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h5M20 12a8 8 0 10-2.34 5.66"/></svg>
+                <span data-i18n="btn_rotate">Повернуть</span>
+            </button>
+            <button onclick="flipClipboard()" data-tooltip-key="tip_flip" class="tactile-btn px-2.5 py-1 rounded-full text-xs font-medium flex items-center gap-1">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7h8m-8 10h8M12 3v18"/></svg>
+                <span data-i18n="btn_flip">Отразить</span>
+            </button>
+            <button onclick="cancelPasteMode()" data-tooltip-key="tip_cancel_paste" class="tactile-btn w-7 h-7 rounded-full flex items-center justify-center hover:!text-rose-300 hover:!border-rose-400/50">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" d="M6 6l12 12M18 6L6 18"/></svg>
+            </button>
+        </div>
+    </div>
+
+    <!-- SELECTION FLOATING ACTION BAR -->
+    <div id="selection-actions" class="fixed z-30 hidden">
+        <div class="glass-panel rounded-full p-1.5 flex items-center gap-1 border border-emerald-400/40">
+            <button onclick="copySelection()" data-tooltip-key="tip_copy" class="tactile-btn px-3 py-1.5 rounded-full text-xs font-medium flex items-center gap-1.5 text-emerald-300">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+                <span data-i18n="btn_copy">Копировать</span>
+            </button>
+            <button onclick="cutSelection()" data-tooltip-key="tip_cut" class="tactile-btn px-2.5 py-1.5 rounded-full text-xs font-medium flex items-center gap-1">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path stroke-linecap="round" d="M20 4L8.12 15.88M14.47 14.48L20 20M8.12 8.12L12 12"/></svg>
+                <span data-i18n="btn_cut">Вырезать</span>
+            </button>
+            <button onclick="deleteSelection()" data-tooltip-key="tip_delete_sel" class="tactile-btn w-7 h-7 rounded-full flex items-center justify-center hover:!text-orange-400 hover:!border-orange-400/50">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+            </button>
+            <button onclick="clearSelection()" data-tooltip-key="tip_clear_sel" class="tactile-btn w-7 h-7 rounded-full flex items-center justify-center">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" d="M6 6l12 12M18 6L6 18"/></svg>
+            </button>
+        </div>
+    </div>
+
+    <!-- PATTERNS POPOVER -->
+    <div id="patterns-popover" class="fixed bottom-20 left-1/2 -translate-x-1/2 z-30 hidden w-[92vw] max-w-md">
+        <div class="glass-panel rounded-3xl p-4 shadow-2xl">
+            <div class="flex items-center justify-between mb-3">
+                <span data-i18n="patterns_title" class="text-xs font-semibold uppercase tracking-wider text-emerald-300">Готовые фигуры</span>
+                <button onclick="togglePatternsPopover(false)" class="tactile-btn w-7 h-7 rounded-full flex items-center justify-center">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" d="M6 6l12 12M18 6L6 18"/></svg>
+                </button>
+            </div>
+            <div id="patterns-list" class="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-60 overflow-y-auto custom-scroll pr-1"></div>
+        </div>
+    </div>
+
+    <!-- BOTTOM CONTROL DOCK -->
+    <div class="fixed bottom-4 left-1/2 -translate-x-1/2 z-20 max-w-[96vw]">
+        <div class="glass-panel rounded-full px-2.5 py-2 flex items-center gap-1.5 sm:gap-2 overflow-x-auto custom-scroll">
+            <!-- Tools Group -->
+            <div class="flex items-center gap-1">
+                <button id="tool-brush" onclick="setTool('brush')" data-tooltip-key="tip_brush" class="tactile-btn active w-9 h-9 rounded-full flex items-center justify-center">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
+                </button>
+                <button id="tool-eraser" onclick="setTool('eraser')" data-tooltip-key="tip_eraser" class="tactile-btn w-9 h-9 rounded-full flex items-center justify-center">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 19H9l-5-5 9-9 7 7-5 5M11 7l6 6"/></svg>
+                </button>
+                <button id="tool-pan" onclick="setTool('pan')" data-tooltip-key="tip_pan" class="tactile-btn w-9 h-9 rounded-full flex items-center justify-center">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 11.5V6a1.5 1.5 0 013 0v4.5m0-6V4a1.5 1.5 0 013 0v6.5m0-5a1.5 1.5 0 013 0V11m0-3a1.5 1.5 0 013 0v6a6 6 0 01-6 6h-2a6 6 0 01-6-6v-2.5a1.5 1.5 0 013 0V13"/></svg>
+                </button>
+                <button id="tool-select" onclick="setTool('select')" data-tooltip-key="tip_select" class="tactile-btn w-9 h-9 rounded-full flex items-center justify-center">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="3 2.5" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/></svg>
+                </button>
+                <button id="btn-paste-dock" onclick="enterPasteModeFromClipboard()" data-tooltip-key="tip_paste" class="tactile-btn w-9 h-9 rounded-full flex items-center justify-center" disabled>
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+                </button>
+            </div>
+
+            <div class="w-[1px] h-6 bg-white/10"></div>
+
+            <!-- Patterns Button -->
+            <button id="btn-patterns" onclick="togglePatternsPopover()" data-tooltip-key="tip_patterns" class="tactile-btn h-9 px-3 rounded-full flex items-center gap-1.5 text-xs font-medium">
+                <svg class="w-4 h-4 text-emerald-400" fill="currentColor" viewBox="0 0 20 20">
+                    <rect x="2" y="2" width="4" height="4" rx="1"/>
+                    <rect x="8" y="8" width="4" height="4" rx="1"/>
+                    <rect x="14" y="8" width="4" height="4" rx="1"/>
+                    <rect x="2" y="14" width="4" height="4" rx="1"/>
+                    <rect x="8" y="14" width="4" height="4" rx="1"/>
+                </svg>
+                <span data-i18n="btn_patterns" class="hidden sm:inline">Фигуры</span>
+            </button>
+
+            <div class="w-[1px] h-6 bg-white/10"></div>
+
+            <!-- Playback Controls -->
+            <div class="flex items-center gap-1.5">
+                <button id="btn-play" onclick="togglePlay()" data-tooltip-key="tip_play" class="btn-emerald h-9 px-4 rounded-full flex items-center gap-1.5 text-xs font-bold tracking-wide">
+                    <svg id="play-icon" class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20"><path d="M6.3 3.7A1 1 0 005 4.5v11a1 1 0 001.5.86l9.5-5.5a1 1 0 000-1.72l-9.5-5.5a1 1 0 00-.2-.04z"/></svg>
+                    <span id="play-label">Старт</span>
+                </button>
+
+                <button onclick="stepOnce()" data-tooltip-key="tip_step" class="tactile-btn w-9 h-9 rounded-full flex items-center justify-center">
+                    <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20"><path d="M4.5 3.5a1 1 0 011.55-.83l6.5 4.5a1 1 0 010 1.66l-6.5 4.5A1 1 0 014.5 12.5v-9zM14 3.5a1 1 0 012 0v9a1 1 0 01-2 0v-9z"/></svg>
+                </button>
+
+                <!-- Speed Slider & Custom FPS Input (1-60) -->
+                <div class="hidden md:flex items-center gap-2 px-1.5">
+                    <input id="speed-slider" type="range" min="1" max="60" value="12" data-tooltip-key="tip_speed" class="tactile-slider w-20">
+                    <div class="flex items-center bg-white/[0.05] border border-white/10 rounded-full px-2 py-0.5 focus-within:border-emerald-400/60 transition-colors" data-tooltip-key="tip_speed">
+                        <input id="speed-input" type="number" min="1" max="60" value="12" class="fps-input w-7 bg-transparent text-[11px] font-semibold tabular-nums text-[#EDF2F4] text-center focus:outline-none">
+                        <span id="speed-unit-dock" class="text-[10px] text-[#8E9CA4] select-none">/с</span>
+                    </div>
+                </div>
+
+                <button id="btn-revert" onclick="revertToStart()" data-tooltip-key="tip_revert" class="tactile-btn w-9 h-9 rounded-full flex items-center justify-center" disabled>
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a5 5 0 010 10H9M3 10l4-4M3 10l4 4"/></svg>
+                </button>
+
+                <button onclick="clearBoard()" data-tooltip-key="tip_clear" class="tactile-btn w-9 h-9 rounded-full flex items-center justify-center hover:!border-orange-500/50 hover:!text-orange-400">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- SETTINGS MODAL (Settings / Saves / About) -->
+    <div id="settings-modal" class="fixed inset-0 z-40 bg-black/65 backdrop-blur-md hidden items-center justify-center p-4" onclick="if(event.target === this) closeSettingsModal()">
+        <div class="glass-panel rounded-[28px] w-full max-w-lg max-h-[88vh] flex flex-col overflow-hidden shadow-2xl">
+            <!-- Modal Header -->
+            <div class="px-5 pt-5 pb-3 flex items-center justify-between border-b border-white/10">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-xl flex items-center justify-center" style="background: var(--emerald-grad);">
+                        <svg class="w-4 h-4 text-[#041D15]" fill="currentColor" viewBox="0 0 24 24">
+                            <rect x="3" y="3" width="5" height="5" rx="1"/>
+                            <rect x="9.5" y="9.5" width="5" height="5" rx="1"/>
+                            <rect x="16" y="9.5" width="5" height="5" rx="1"/>
+                            <rect x="3" y="16" width="5" height="5" rx="1"/>
+                            <rect x="9.5" y="16" width="5" height="5" rx="1"/>
+                        </svg>
+                    </div>
+                    <h2 class="text-base font-bold tracking-tight text-[#EDF2F4]">Epoch</h2>
+                </div>
+                <button onclick="closeSettingsModal()" class="tactile-btn w-8 h-8 rounded-full flex items-center justify-center">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" d="M6 6l12 12M18 6L6 18"/></svg>
+                </button>
+            </div>
+
+            <!-- Tabs Bar -->
+            <div class="px-5 pt-3 pb-2">
+                <div class="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-white/[0.04] border border-white/10">
+                    <button id="tab-btn-settings" onclick="switchSettingsTab('settings')" data-i18n="tab_settings" class="py-2 rounded-xl text-xs font-semibold transition-all">Настройки</button>
+                    <button id="tab-btn-saves" onclick="switchSettingsTab('saves')" data-i18n="tab_saves" class="py-2 rounded-xl text-xs font-semibold transition-all">Сохранения</button>
+                    <button id="tab-btn-about" onclick="switchSettingsTab('about')" data-i18n="tab_about" class="py-2 rounded-xl text-xs font-semibold transition-all">Об игре</button>
+                </div>
+            </div>
+
+            <!-- Modal Content Area -->
+            <div class="p-5 overflow-y-auto custom-scroll flex-1">
+                <!-- TAB 1: SETTINGS -->
+                <div id="tab-panel-settings" class="flex flex-col gap-4">
+                    <!-- Language Switcher -->
+                    <div class="flex items-center justify-between gap-3">
+                        <div>
+                            <div data-i18n="set_lang_title" class="text-sm font-medium text-[#EDF2F4]">Язык интерфейса</div>
+                            <div data-i18n="set_lang_desc" class="text-xs text-[#8E9CA4]">Переключение между русским и английским</div>
+                        </div>
+                        <div class="flex items-center p-1 rounded-full bg-white/[0.05] border border-white/10">
+                            <button id="lang-btn-ru" onclick="setLanguage('ru')" class="px-3 py-1 rounded-full text-xs font-semibold transition-all cursor-pointer">RU</button>
+                            <button id="lang-btn-en" onclick="setLanguage('en')" class="px-3 py-1 rounded-full text-xs font-semibold transition-all cursor-pointer">EN</button>
+                        </div>
+                    </div>
+
+                    <div class="h-[1px] bg-white/10"></div>
+
+                    <!-- Visual Settings -->
+                    <div class="flex flex-col gap-3.5">
+                        <div class="flex items-center justify-between gap-3">
+                            <div>
+                                <div data-i18n="set_axes_title" class="text-sm font-medium text-[#EDF2F4]">Оси и нумерация</div>
+                                <div data-i18n="set_axes_desc" class="text-xs text-[#8E9CA4]">Координатные прямые X, Y и подписи клеток</div>
+                            </div>
+                            <div id="toggle-axes" onclick="toggleSetting('showAxes')" class="toggle-track on"><div class="toggle-thumb"></div></div>
+                        </div>
+
+                        <div class="flex items-center justify-between gap-3">
+                            <div>
+                                <div data-i18n="set_grid_title" class="text-sm font-medium text-[#EDF2F4]">Сетка поля</div>
+                                <div data-i18n="set_grid_desc" class="text-xs text-[#8E9CA4]">Линии деления бесконечной плоскости</div>
+                            </div>
+                            <div id="toggle-grid" onclick="toggleSetting('showGrid')" class="toggle-track on"><div class="toggle-thumb"></div></div>
+                        </div>
+
+                        <div class="flex items-center justify-between gap-3">
+                            <div>
+                                <div data-i18n="set_glow_title" class="text-sm font-medium text-[#EDF2F4]">Свечение клеток</div>
+                                <div data-i18n="set_glow_desc" class="text-xs text-[#8E9CA4]">Мягкий неоновый отблеск при приближении</div>
+                            </div>
+                            <div id="toggle-glow" onclick="toggleSetting('showGlow')" class="toggle-track on"><div class="toggle-thumb"></div></div>
+                        </div>
+
+                        <div class="flex items-center justify-between gap-3">
+                            <div>
+                                <div data-i18n="set_sound_title" class="text-sm font-medium text-[#EDF2F4]">Звуки интерфейса</div>
+                                <div data-i18n="set_sound_desc" class="text-xs text-[#8E9CA4]">Мягкие отклики при нажатии на кнопки и меню</div>
+                            </div>
+                            <div id="toggle-sound" onclick="toggleSetting('soundEnabled')" class="toggle-track on"><div class="toggle-thumb"></div></div>
+                        </div>
+                    </div>
+
+                    <div class="h-[1px] bg-white/10"></div>
+
+                    <!-- Exit Button -->
+                    <button onclick="exitGame()" class="tactile-btn w-full py-2.5 px-4 rounded-2xl text-xs font-semibold flex items-center justify-center gap-2 text-rose-300 border-rose-500/25 bg-rose-500/[0.08] hover:!bg-rose-500/20 hover:!border-rose-400/50 hover:!text-rose-200">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/>
+                        </svg>
+                        <span data-i18n="btn_exit">Выйти</span>
+                    </button>
+                </div>
+
+                <!-- TAB 2: SAVES -->
+                <div id="tab-panel-saves" class="hidden flex-col gap-4">
+                    <!-- Create new save -->
+                    <div class="flex gap-2">
+                        <input id="save-name-input" type="text" maxlength="40" placeholder="Название постройки..." class="flex-1 bg-[#0D1012]/80 border border-white/15 rounded-2xl px-3.5 py-2.5 text-xs text-[#EDF2F4] placeholder-[#8E9CA4] focus:outline-none focus:border-emerald-400/60">
+                        <button onclick="createNamedSave()" class="btn-emerald px-4 py-2.5 rounded-2xl text-xs font-bold shrink-0">
+                            <span data-i18n="btn_save">Сохранить</span>
+                        </button>
+                    </div>
+
+                    <!-- JSON Import / Export -->
+                    <div class="grid grid-cols-2 gap-2">
+                        <button onclick="exportSavesJSON()" class="tactile-btn py-2 px-3 rounded-2xl text-xs font-medium flex items-center justify-center gap-1.5">
+                            <svg class="w-3.5 h-3.5 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3"/></svg>
+                            <span data-i18n="btn_export_json">Экспорт JSON</span>
+                        </button>
+                        <label class="tactile-btn py-2 px-3 rounded-2xl text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer">
+                            <svg class="w-3.5 h-3.5 text-teal-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M17 8l-5-5-5 5M12 3v12"/></svg>
+                            <span data-i18n="btn_import_json">Импорт JSON</span>
+                            <input id="import-json-input" type="file" accept=".json,application/json" class="hidden" onchange="importSavesJSON(event)">
+                        </label>
+                    </div>
+
+                    <!-- Saved Slots List -->
+                    <div id="saves-list" class="flex flex-col gap-2 max-h-64 overflow-y-auto custom-scroll pr-1"></div>
+                </div>
+
+                <!-- TAB 3: ABOUT -->
+                <div id="tab-panel-about" class="hidden flex-col gap-4 text-xs leading-relaxed text-[#C2CED4]">
+                    <div class="p-4 rounded-2xl bg-emerald-500/[0.08] border border-emerald-400/25">
+                        <div data-i18n="about_title" class="text-sm font-bold text-emerald-300 mb-1.5">Epoch — Клеточный автомат</div>
+                        <p data-i18n="about_conway">Игра создана на основе идеи британского математика Джона Хортона Конвея (Игра «Жизнь», 1970). Каждая клетка живёт на бесконечной координатной плоскости и развивается без участия игрока по простым математическим законам.</p>
+                    </div>
+
+                    <div class="p-4 rounded-2xl bg-white/[0.03] border border-white/10 flex flex-col gap-2">
+                        <div data-i18n="about_rules_title" class="text-xs font-bold uppercase tracking-wider text-[#EDF2F4]">Правила B3 / S23</div>
+                        <ul class="flex flex-col gap-1.5 list-disc pl-4">
+                            <li data-i18n="rule_birth">Рождение (B3): в пустой клетке, у которой ровно 3 живых соседа, появляется новая клетка.</li>
+                            <li data-i18n="rule_survive">Выживание (S23): живая клетка с 2 или 3 соседями продолжает жить.</li>
+                            <li data-i18n="rule_death">Гибель: если соседей меньше 2 (одиночество) или больше 3 (перенаселение), клетка исчезает.</li>
+                            <li data-i18n="rule_color">Наследование цвета: новая клетка принимает преобладающий цвет своих родителей.</li>
+                        </ul>
+                    </div>
+
+                    <div class="p-4 rounded-2xl bg-white/[0.03] border border-white/10 flex flex-col gap-1.5">
+                        <div data-i18n="about_keys_title" class="text-xs font-bold uppercase tracking-wider text-[#EDF2F4]">Горячие клавиши</div>
+                        <div class="grid grid-cols-2 gap-x-4 gap-y-1 text-[11px]">
+                            <div><span class="text-emerald-300 font-semibold">Space</span> — <span data-i18n="key_play">Старт / Пауза</span></div>
+                            <div><span class="text-emerald-300 font-semibold">B / E / H / S</span> — <span data-i18n="key_tools">Инструменты</span></div>
+                            <div><span class="text-emerald-300 font-semibold">Ctrl+C / X / V</span> — <span data-i18n="key_clip">Копир. / Вставка</span></div>
+                            <div><span class="text-emerald-300 font-semibold">R / M</span> — <span data-i18n="key_transform">Поворот / Отраж.</span></div>
+                            <div><span class="text-emerald-300 font-semibold">+ / − / F</span> — <span data-i18n="key_zoom">Масштаб / Всё</span></div>
+                            <div><span class="text-emerald-300 font-semibold">Esc</span> — <span data-i18n="key_esc">Отмена / Закрыть</span></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MAIN MENU / EXIT SCREEN OVERLAY -->
+    <div id="exit-screen" class="fixed inset-0 z-50 bg-[#0D1012]/90 backdrop-blur-xl flex items-center justify-center p-4">
+        <div class="glass-panel rounded-[30px] w-full max-w-xs p-7 flex flex-col items-center text-center gap-6 shadow-2xl">
+            <div class="w-16 h-16 rounded-2xl flex items-center justify-center shadow-[0_0_30px_rgba(16,185,129,0.38)]" style="background: var(--emerald-grad);">
+                <svg class="w-8 h-8 text-[#041D15]" fill="currentColor" viewBox="0 0 24 24">
+                    <rect x="3" y="3" width="5" height="5" rx="1.2"/>
+                    <rect x="9.5" y="9.5" width="5" height="5" rx="1.2"/>
+                    <rect x="16" y="9.5" width="5" height="5" rx="1.2"/>
+                    <rect x="3" y="16" width="5" height="5" rx="1.2"/>
+                    <rect x="9.5" y="16" width="5" height="5" rx="1.2"/>
+                </svg>
+            </div>
+            <h1 class="text-3xl font-bold tracking-tight text-[#EDF2F4]">Epoch</h1>
+            <div class="w-full flex flex-col gap-2.5">
+                <button onclick="resumeFromExit()" class="btn-emerald w-full py-3.5 rounded-2xl text-sm font-bold tracking-wide">
+                    <span data-i18n="btn_menu_play">Играть</span>
+                </button>
+                <button onclick="openSavesFromExit()" class="tactile-btn w-full py-3 rounded-2xl text-sm font-medium text-[#EDF2F4] hover:!border-emerald-400/45 hover:!text-emerald-300">
+                    <span data-i18n="btn_menu_load">Загрузить игру</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Global Fixed Tooltip (attached directly to body so never clipped) -->
+    <div id="global-tooltip"></div>
+
+    <!-- Toast Notification -->
+    <div id="toast-box" class="fixed top-16 left-1/2 -translate-x-1/2 z-[110] pointer-events-none opacity-0 translate-y-2">
+        <div class="glass-panel rounded-full px-4 py-2 text-xs font-medium text-[#EDF2F4] border border-emerald-400/35 shadow-xl flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+            <span id="toast-text"></span>
+        </div>
+    </div>
+
+    <script>
+        /* =====================================================================
+           1. CONSTANTS, PALETTE, PATTERNS & TRANSLATIONS
+           ===================================================================== */
+        const MIN_CELL_SIZE = 0.15;   // Extreme zoom-out for massive megastructures
+        const MAX_CELL_SIZE = 96;     // Close-up zoom
+        const DEFAULT_CELL_SIZE = 22;
+
+        const COLOR_PRESETS = [
+            { hex: '#10B981', nameRu: 'Изумруд', nameEn: 'Emerald' },
+            { hex: '#14B8A6', nameRu: 'Бирюза', nameEn: 'Teal' },
+            { hex: '#38BDF8', nameRu: 'Небесный', nameEn: 'Sky' },
+            { hex: '#F97316', nameRu: 'Мандарин', nameEn: 'Tangerine' },
+            { hex: '#F43F5E', nameRu: 'Коралл', nameEn: 'Coral' },
+            { hex: '#A78BFA', nameRu: 'Аметист', nameEn: 'Amethyst' },
+            { hex: '#FACC15', nameRu: 'Янтарь', nameEn: 'Amber' },
+            { hex: '#EDF2F4', nameRu: 'Снежный', nameEn: 'Frost' }
+        ];
+
+        // Classic Conway patterns (coordinates in [dx, dy] with Y pointing UP)
+        const PATTERNS = [
+            {
+                id: 'glider',
+                nameRu: 'Глайдер',
+                nameEn: 'Glider',
+                descRu: 'Летит по диагонали',
+                descEn: 'Diagonal spaceship',
+                cells: [[0,1],[1,0],[2,0],[2,1],[1,2]] // normalized below cleanly
+            },
+            {
+                id: 'lwss',
+                nameRu: 'Корабль LWSS',
+                nameEn: 'LWSS Ship',
+                descRu: 'Лёгкий звездолёт',
+                descEn: 'Lightweight spaceship',
+                cells: [[1,3],[4,3],[0,2],[0,1],[4,1],[0,0],[1,0],[2,0],[3,0]]
+            },
+            {
+                id: 'r_pentomino',
+                nameRu: 'R-пентамино',
+                nameEn: 'R-Pentomino',
+                descRu: 'Долгая эволюция (1103)',
+                descEn: 'Long evolution (1103)',
+                cells: [[1,2],[2,2],[0,1],[1,1],[1,0]]
+            },
+            {
+                id: 'acorn',
+                nameRu: 'Жёлудь',
+                nameEn: 'Acorn',
+                descRu: '5206 поколений роста',
+                descEn: '5206 gens of growth',
+                cells: [[1,2],[3,1],[0,0],[1,0],[4,0],[5,0],[6,0]]
+            },
+            {
+                id: 'pulsar',
+                nameRu: 'Пульсар',
+                nameEn: 'Pulsar',
+                descRu: 'Осциллятор (период 3)',
+                descEn: 'Oscillator (period 3)',
+                cells: (() => {
+                    const q = [
+                        [2,6],[3,6],[4,6],
+                        [6,4],[6,3],[6,2],
+                        [1,4],[1,3],[1,2],
+                        [2,1],[3,1],[4,1]
+                    ];
+                    const res = [];
+                    for (const [x, y] of q) {
+                        res.push([x, y], [-x, y], [x, -y], [-x, -y]);
+                    }
+                    return res;
+                })()
+            },
+            {
+                id: 'gosper',
+                nameRu: 'Пушка Госпера',
+                nameEn: 'Gosper Gun',
+                descRu: 'Стреляет глайдерами',
+                descEn: 'Fires gliders infinitely',
+                cells: [
+                    [0,4],[0,3],[1,4],[1,3],
+                    [10,4],[10,3],[10,2],[11,5],[11,1],[12,6],[12,0],[13,6],[13,0],
+                    [14,3],[15,5],[15,1],[16,4],[16,3],[16,2],[17,3],
+                    [20,6],[20,5],[20,4],[21,6],[21,5],[21,4],[22,7],[22,3],
+                    [24,8],[24,7],[24,3],[24,2],
+                    [34,6],[34,5],[35,6],[35,5]
+                ]
+            }
+        ];
+        // Fix Glider to classic 5-cell glider moving down-right cleanly
+        PATTERNS[0].cells = [[1,2],[2,1],[0,0],[1,0],[2,0]];
+
+        const I18N = {
+            ru: {
+                hud_gen: 'Поколения',
+                hud_cells: 'Клетки',
+                gen_short: 'Поколений:',
+                cells_short: 'клеток',
+                btn_play: 'Старт',
+                btn_pause: 'Пауза',
+                btn_patterns: 'Фигуры',
+                patterns_title: 'Готовые фигуры',
+                btn_rotate: 'Повернуть',
+                btn_flip: 'Отразить',
+                btn_copy: 'Копировать',
+                btn_cut: 'Вырезать',
+                tab_settings: 'Настройки',
+                tab_saves: 'Сохранения',
+                tab_about: 'Об игре',
+                set_lang_title: 'Язык интерфейса',
+                set_lang_desc: 'Переключение между русским и английским',
+                set_axes_title: 'Оси и нумерация',
+                set_axes_desc: 'Координатные прямые X, Y и подписи клеток',
+                set_grid_title: 'Сетка поля',
+                set_grid_desc: 'Линии деления бесконечной плоскости',
+                set_glow_title: 'Свечение клеток',
+                set_glow_desc: 'Мягкий неоновый отблеск при приближении',
+                set_sound_title: 'Звуки интерфейса',
+                set_sound_desc: 'Мягкие отклики при нажатии на кнопки и меню',
+                btn_exit: 'Выйти',
+                btn_menu_play: 'Играть',
+                btn_menu_load: 'Загрузить игру',
+                save_placeholder: 'Название постройки...',
+                btn_save: 'Сохранить',
+                btn_export_json: 'Экспорт JSON',
+                btn_import_json: 'Импорт JSON',
+                saves_empty: 'Пока нет сохранённых построек',
+                btn_load: 'Загрузить',
+                about_title: 'Epoch — Клеточный автомат',
+                about_conway: 'Игра создана на основе идеи британского математика Джона Хортона Конвея (Игра «Жизнь», 1970). Каждая клетка живёт на бесконечной координатной плоскости и развивается по строгим математическим законам.',
+                about_rules_title: 'Правила B3 / S23',
+                rule_birth: 'Рождение (B3): в пустой клетке, у которой ровно 3 живых соседа, появляется новая клетка.',
+                rule_survive: 'Выживание (S23): живая клетка с 2 или 3 соседями продолжает жить.',
+                rule_death: 'Гибель: если соседей меньше 2 (одиночество) или больше 3 (перенаселение), клетка исчезает.',
+                rule_color: 'Наследование цвета: новая клетка принимает преобладающий цвет своих родителей.',
+                about_keys_title: 'Горячие клавиши',
+                key_play: 'Старт / Пауза',
+                key_tools: 'Инструменты',
+                key_clip: 'Копир. / Вставка',
+                key_transform: 'Поворот / Отраж.',
+                key_zoom: 'Масштаб / Всё',
+                key_esc: 'Отмена / Закрыть',
+                speed_unit: '/с',
+                paste_label: 'Вставка — кликните по полю',
+                tip_brush: 'Кисть (B) — рисовать клетки',
+                tip_eraser: 'Ластик (E) — стирать клетки',
+                tip_pan: 'Рука (H) — двигать камеру',
+                tip_select: 'Выделение (S) — выбрать область',
+                tip_paste: 'Вставить скопированное (Ctrl+V)',
+                tip_patterns: 'Библиотека готовых фигур',
+                tip_play: 'Старт / Пауза (Пробел)',
+                tip_step: 'Следующее поколение (+1 шаг)',
+                tip_speed: 'Скорость симуляции (1–60 кадров/с)',
+                tip_revert: 'Вернуть к стартовой позиции',
+                tip_clear: 'Очистить всё поле',
+                tip_zoom_out: 'Отдалить (−)',
+                tip_zoom_in: 'Приблизить (+)',
+                tip_center: 'Вернуться в центр (0, 0)',
+                tip_fit: 'Показать все клетки (F)',
+                tip_settings: 'Настройки, сохранения и об игре',
+                tip_sound_on: 'Выключить звук',
+                tip_sound_off: 'Включить звук',
+                tip_custom_color: 'Выбрать любой цвет',
+                tip_rotate: 'Повернуть на 90° (R)',
+                tip_flip: 'Отзеркалить (M)',
+                tip_cancel_paste: 'Отменить вставку (Esc)',
+                tip_copy: 'Копировать (Ctrl+C)',
+                tip_cut: 'Вырезать (Ctrl+X)',
+                tip_delete_sel: 'Удалить выделенное (Del)',
+                tip_clear_sel: 'Снять выделение (Esc)',
+                toast_copied: 'Скопировано клеток:',
+                toast_cut: 'Вырезано клеток:',
+                toast_pasted: 'Объект вставлен',
+                toast_saved: 'Сохранение создано',
+                toast_loaded: 'Постройка загружена',
+                toast_cleared: 'Поле очищено',
+                toast_reverted: 'Возврат к старту',
+                toast_empty_sel: 'В выделении нет клеток',
+                toast_exported: 'Экспортировано в JSON',
+                toast_imported: 'Импортировано сохранений:',
+                toast_import_err: 'Ошибка чтения JSON файла',
+                toast_no_cells_fit: 'На поле нет клеток',
+                toast_sound_on: 'Звук включён',
+                toast_sound_off: 'Звук выключен'
+            },
+            en: {
+                hud_gen: 'Generations',
+                hud_cells: 'Cells',
+                gen_short: 'Gen:',
+                cells_short: 'cells',
+                btn_play: 'Play',
+                btn_pause: 'Pause',
+                btn_patterns: 'Patterns',
+                patterns_title: 'Classic Patterns',
+                btn_rotate: 'Rotate',
+                btn_flip: 'Flip',
+                btn_copy: 'Copy',
+                btn_cut: 'Cut',
+                tab_settings: 'Settings',
+                tab_saves: 'Saves',
+                tab_about: 'About',
+                set_lang_title: 'Interface Language',
+                set_lang_desc: 'Switch between Russian and English',
+                set_axes_title: 'Axes & Numbering',
+                set_axes_desc: 'Coordinate X, Y axes and cell numbering',
+                set_grid_title: 'Grid Lines',
+                set_grid_desc: 'Infinite plane subdivision grid',
+                set_glow_title: 'Cell Glow Effect',
+                set_glow_desc: 'Subtle neon glow when zoomed in',
+                set_sound_title: 'UI Sounds',
+                set_sound_desc: 'Soft audio feedback for buttons and menus',
+                btn_exit: 'Exit',
+                btn_menu_play: 'Play',
+                btn_menu_load: 'Load Game',
+                save_placeholder: 'Build name...',
+                btn_save: 'Save',
+                btn_export_json: 'Export JSON',
+                btn_import_json: 'Import JSON',
+                saves_empty: 'No saved builds yet',
+                btn_load: 'Load',
+                about_title: 'Epoch — Cellular Automaton',
+                about_conway: 'Created based on the idea of British mathematician John Horton Conway (Game of Life, 1970). Every cell lives on an infinite coordinate plane and evolves by pure mathematical rules.',
+                about_rules_title: 'Rules B3 / S23',
+                rule_birth: 'Birth (B3): a dead cell with exactly 3 live neighbors becomes alive.',
+                rule_survive: 'Survival (S23): a live cell with 2 or 3 live neighbors stays alive.',
+                rule_death: 'Death: cells with fewer than 2 (underpopulation) or more than 3 (overpopulation) neighbors die.',
+                rule_color: 'Color inheritance: newly born cells inherit the majority color of their parent neighbors.',
+                about_keys_title: 'Keyboard Shortcuts',
+                key_play: 'Play / Pause',
+                key_tools: 'Tools',
+                key_clip: 'Copy / Cut / Paste',
+                key_transform: 'Rotate / Flip',
+                key_zoom: 'Zoom / Fit All',
+                key_esc: 'Cancel / Close',
+                speed_unit: '/s',
+                paste_label: 'Paste — click on grid',
+                tip_brush: 'Brush (B) — draw cells',
+                tip_eraser: 'Eraser (E) — erase cells',
+                tip_pan: 'Hand (H) — pan camera',
+                tip_select: 'Select (S) — select region',
+                tip_paste: 'Paste copied cells (Ctrl+V)',
+                tip_patterns: 'Classic patterns library',
+                tip_play: 'Play / Pause (Space)',
+                tip_step: 'Next generation (+1 step)',
+                tip_speed: 'Simulation speed (1–60 FPS)',
+                tip_revert: 'Revert to initial state',
+                tip_clear: 'Clear entire board',
+                tip_zoom_out: 'Zoom out (−)',
+                tip_zoom_in: 'Zoom in (+)',
+                tip_center: 'Center on origin (0, 0)',
+                tip_fit: 'Fit all cells in view (F)',
+                tip_settings: 'Settings, saves & about',
+                tip_sound_on: 'Mute sound',
+                tip_sound_off: 'Unmute sound',
+                tip_custom_color: 'Pick custom color',
+                tip_rotate: 'Rotate 90° (R)',
+                tip_flip: 'Flip horizontally (M)',
+                tip_cancel_paste: 'Cancel paste (Esc)',
+                tip_copy: 'Copy (Ctrl+C)',
+                tip_cut: 'Cut (Ctrl+X)',
+                tip_delete_sel: 'Delete selection (Del)',
+                tip_clear_sel: 'Clear selection (Esc)',
+                toast_copied: 'Copied cells:',
+                toast_cut: 'Cut cells:',
+                toast_pasted: 'Object placed',
+                toast_saved: 'Build saved',
+                toast_loaded: 'Build loaded',
+                toast_cleared: 'Board cleared',
+                toast_reverted: 'Reverted to start',
+                toast_empty_sel: 'No cells in selection',
+                toast_exported: 'Exported to JSON',
+                toast_imported: 'Imported saves:',
+                toast_import_err: 'Failed to read JSON file',
+                toast_no_cells_fit: 'No cells on board',
+                toast_sound_on: 'Sound on',
+                toast_sound_off: 'Sound muted'
+            }
+        };
+
+        /* =====================================================================
+           2. APPLICATION STATE
+           ===================================================================== */
+        const canvas = document.getElementById('life-canvas');
+        const ctx = canvas.getContext('2d');
+
+        const state = {
+            cells: new Map(),           // key: "x,y" -> hex color
+            generation: 0,
+            isRunning: false,
+            speed: 12,                  // FPS (1 to 60)
+            lastStepTime: 0,
+
+            // Camera (world coordinates where Y increases UP)
+            camX: 0,
+            camY: 0,
+            cellSize: DEFAULT_CELL_SIZE,
+            dpr: window.devicePixelRatio || 1,
+            width: window.innerWidth,
+            height: window.innerHeight,
+
+            // Active Tool & Color
+            tool: 'brush',              // 'brush' | 'eraser' | 'pan' | 'select' | 'paste'
+            prevToolBeforePaste: 'brush',
+            activeColor: '#10B981',
+
+            // Cursor & Interaction
+            hoverCell: { x: 0, y: 0 },
+            hasHover: false,
+            isPointerDown: false,
+            activePointers: new Map(),
+            pinchStartDist: 0,
+            pinchStartCellSize: DEFAULT_CELL_SIZE,
+            pinchLastMid: null,
+            dragMode: null,             // 'draw' | 'erase' | 'pan' | 'select'
+            lastPanScreen: { x: 0, y: 0 },
+            lastDrawCellKey: null,
+
+            // Selection & Clipboard
+            selection: null,            // { x1, y1, x2, y2 } in cell coords
+            clipboard: null,            // { name, cells: [{ dx, dy, color }] }
+
+            // Snapshot for "Revert to start"
+            startSnapshot: null,
+
+            // Settings
+            lang: 'ru',
+            settings: {
+                showAxes: true,
+                showGrid: true,
+                showGlow: true,
+                soundEnabled: true
+            },
+
+            // Timers
+            autoSaveTimer: null,
+            toastTimer: null
+        };
+
+        /* =====================================================================
+           3. SAFE STORAGE & TRANSLATION HELPERS
+           ===================================================================== */
+        function lsGet(key) {
+            try { return localStorage.getItem(key); } catch { return null; }
+        }
+        function lsSet(key, val) {
+            try { localStorage.setItem(key, val); } catch {}
+        }
+
+        function t(key) {
+            return (I18N[state.lang] && I18N[state.lang][key]) || I18N.ru[key] || key;
+        }
+
+        function showToast(message) {
+            const box = document.getElementById('toast-box');
+            document.getElementById('toast-text').textContent = message;
+            box.classList.remove('opacity-0', 'translate-y-2');
+            box.classList.add('opacity-100', 'translate-y-0');
+            clearTimeout(state.toastTimer);
+            state.toastTimer = setTimeout(() => {
+                box.classList.add('opacity-0', 'translate-y-2');
+                box.classList.remove('opacity-100', 'translate-y-0');
+            }, 2200);
+        }
+
+        function focusCanvasSafe() {
+            try { canvas.focus({ preventScroll: true }); } catch {}
+        }
+
+        /* =====================================================================
+           3.5. SOFT TACTILE UI SOUND ENGINE (Web Audio API, no external URLs)
+           ===================================================================== */
+        const SoundFX = (() => {
+            let audioCtx = null;
+            let lastColorTime = 0;
+
+            function getCtx() {
+                if (!state.settings.soundEnabled) return null;
+                try {
+                    if (!audioCtx) {
+                        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+                        if (!AudioContextClass) return null;
+                        audioCtx = new AudioContextClass();
+                    }
+                    if (audioCtx.state === 'suspended') {
+                        audioCtx.resume().catch(() => {});
+                    }
+                    return audioCtx;
+                } catch {
+                    return null;
+                }
+            }
+
+            // Soft shaped tone helper with gentle low-pass warmth
+            function playTone({ freq = 520, endFreq = null, type = 'sine', duration = 0.08, volume = 0.08, delay = 0 }) {
+                const ctx = getCtx();
+                if (!ctx) return;
+                try {
+                    const now = ctx.currentTime + delay;
+                    const osc = ctx.createOscillator();
+                    const filter = ctx.createBiquadFilter();
+                    const gain = ctx.createGain();
+
+                    osc.type = type;
+                    osc.frequency.setValueAtTime(freq, now);
+                    if (endFreq !== null) {
+                        osc.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), now + duration);
+                    }
+
+                    filter.type = 'lowpass';
+                    filter.frequency.setValueAtTime(2400, now);
+
+                    gain.gain.setValueAtTime(0.0001, now);
+                    gain.gain.linearRampToValueAtTime(volume, now + Math.min(0.012, duration * 0.25));
+                    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+                    osc.connect(filter);
+                    filter.connect(gain);
+                    gain.connect(ctx.destination);
+
+                    osc.start(now);
+                    osc.stop(now + duration + 0.015);
+                } catch {}
+            }
+
+            return {
+                // Settings gear open: airy glassy two-note chime
+                gear() {
+                    playTone({ freq: 523.25, endFreq: 540, type: 'sine', duration: 0.11, volume: 0.075, delay: 0 });
+                    playTone({ freq: 783.99, endFreq: 795, type: 'triangle', duration: 0.16, volume: 0.055, delay: 0.055 });
+                },
+                // Modal / popover close: calm descending drop
+                closeModal() {
+                    playTone({ freq: 620, endFreq: 440, type: 'sine', duration: 0.11, volume: 0.055 });
+                },
+                // Soft tactile click for buttons & transforms
+                click() {
+                    playTone({ freq: 480, endFreq: 620, type: 'sine', duration: 0.055, volume: 0.065 });
+                },
+                // Switching tools in bottom dock
+                tool() {
+                    playTone({ freq: 410, endFreq: 560, type: 'triangle', duration: 0.06, volume: 0.06 });
+                },
+                // Switching tabs inside settings modal
+                tab() {
+                    playTone({ freq: 560, endFreq: 660, type: 'sine', duration: 0.065, volume: 0.055 });
+                },
+                // Popover open (patterns library)
+                popoverOpen() {
+                    playTone({ freq: 440, endFreq: 587.33, type: 'sine', duration: 0.09, volume: 0.065 });
+                },
+                // Melodic marimba pluck when choosing a color
+                color(index = 0) {
+                    const nowMs = performance.now();
+                    if (nowMs - lastColorTime < 75) return;
+                    lastColorTime = nowMs;
+                    const scale = [523.25, 587.33, 659.25, 739.99, 783.99, 880.0, 987.77, 1046.5];
+                    const note = scale[Math.abs(index) % scale.length];
+                    playTone({ freq: note, type: 'sine', duration: 0.13, volume: 0.065 });
+                    playTone({ freq: note * 2, type: 'triangle', duration: 0.07, volume: 0.022 });
+                },
+                // Simulation play (warm uplifting chord)
+                play() {
+                    playTone({ freq: 440, type: 'sine', duration: 0.14, volume: 0.07, delay: 0 });
+                    playTone({ freq: 659.25, type: 'sine', duration: 0.18, volume: 0.065, delay: 0.055 });
+                },
+                // Simulation pause (soft grounding drop)
+                pause() {
+                    playTone({ freq: 587.33, type: 'sine', duration: 0.11, volume: 0.06, delay: 0 });
+                    playTone({ freq: 392.0, type: 'sine', duration: 0.14, volume: 0.055, delay: 0.045 });
+                },
+                // +1 single generation step tick
+                step() {
+                    playTone({ freq: 640, endFreq: 500, type: 'triangle', duration: 0.045, volume: 0.055 });
+                },
+                // Zoom in / out buttons
+                zoom(isIn) {
+                    playTone({
+                        freq: isIn ? 480 : 540,
+                        endFreq: isIn ? 660 : 390,
+                        type: 'sine',
+                        duration: 0.07,
+                        volume: 0.055
+                    });
+                },
+                // Toggle switches & language pills
+                toggle(isOn) {
+                    playTone({
+                        freq: isOn ? 460 : 580,
+                        endFreq: isOn ? 740 : 380,
+                        type: 'sine',
+                        duration: 0.08,
+                        volume: 0.065
+                    });
+                },
+                // Save / Load / Export / Import harmonic emerald triad
+                save() {
+                    playTone({ freq: 523.25, type: 'sine', duration: 0.12, volume: 0.065, delay: 0 });
+                    playTone({ freq: 659.25, type: 'sine', duration: 0.13, volume: 0.06, delay: 0.06 });
+                    playTone({ freq: 783.99, type: 'triangle', duration: 0.18, volume: 0.055, delay: 0.12 });
+                },
+                // Copy / Cut selection
+                copy() {
+                    playTone({ freq: 620, type: 'sine', duration: 0.055, volume: 0.055, delay: 0 });
+                    playTone({ freq: 840, type: 'sine', duration: 0.075, volume: 0.055, delay: 0.05 });
+                },
+                // Revert to start
+                revert() {
+                    playTone({ freq: 740, endFreq: 520, type: 'sine', duration: 0.09, volume: 0.06, delay: 0 });
+                    playTone({ freq: 520, endFreq: 390, type: 'sine', duration: 0.12, volume: 0.055, delay: 0.06 });
+                },
+                // Clear board / Delete item
+                clear() {
+                    playTone({ freq: 300, endFreq: 145, type: 'triangle', duration: 0.13, volume: 0.075 });
+                },
+                // Enter game from Main Menu
+                menuStart() {
+                    playTone({ freq: 392.0, type: 'sine', duration: 0.16, volume: 0.07, delay: 0 });
+                    playTone({ freq: 523.25, type: 'sine', duration: 0.18, volume: 0.065, delay: 0.055 });
+                    playTone({ freq: 659.25, type: 'triangle', duration: 0.24, volume: 0.05, delay: 0.11 });
+                },
+                // Exit to Main Menu
+                exit() {
+                    playTone({ freq: 523.25, type: 'sine', duration: 0.13, volume: 0.06, delay: 0 });
+                    playTone({ freq: 392.0, type: 'sine', duration: 0.18, volume: 0.055, delay: 0.065 });
+                }
+            };
+        })();
+
+        /* =====================================================================
+           4. COORDINATE TRANSFORMS (Mathematical: Y points UP)
+           ===================================================================== */
+        function worldToScreenX(wx) {
+            return state.width * 0.5 + (wx - state.camX) * state.cellSize;
+        }
+        function worldToScreenY(wy) {
+            return state.height * 0.5 - (wy - state.camY) * state.cellSize;
+        }
+        function screenToWorldX(sx) {
+            return state.camX + (sx - state.width * 0.5) / state.cellSize;
+        }
+        function screenToWorldY(sy) {
+            return state.camY - (sy - state.height * 0.5) / state.cellSize;
+        }
+        function screenToCell(sx, sy) {
+            return {
+                x: Math.floor(screenToWorldX(sx)),
+                y: Math.floor(screenToWorldY(sy))
+            };
+        }
+        function cellKey(x, y) {
+            return `${x},${y}`;
+        }
+
+        /* =====================================================================
+           5. CONWAY'S GAME OF LIFE ENGINE (B3 / S23) WITH COLOR INHERITANCE
+           ===================================================================== */
+        function stepConway() {
+            if (state.cells.size === 0) {
+                if (state.isRunning) togglePlay(false);
+                return;
+            }
+
+            // Track neighbor count & parent colors for every candidate cell
+            const neighborCounts = new Map();
+            const neighborColors = new Map();
+
+            for (const [key, color] of state.cells.entries()) {
+                const sep = key.indexOf(',');
+                const cx = parseInt(key.slice(0, sep), 10);
+                const cy = parseInt(key.slice(sep + 1), 10);
+
+                for (let dy = -1; dy <= 1; dy++) {
+                    for (let dx = -1; dx <= 1; dx++) {
+                        if (dx === 0 && dy === 0) continue;
+                        const nKey = `${cx + dx},${cy + dy}`;
+                        neighborCounts.set(nKey, (neighborCounts.get(nKey) || 0) + 1);
+                        let arr = neighborColors.get(nKey);
+                        if (!arr) {
+                            arr = [color];
+                            neighborColors.set(nKey, arr);
+                        } else {
+                            arr.push(color);
+                        }
+                    }
+                }
+            }
+
+            const nextCells = new Map();
+
+            for (const [key, count] of neighborCounts.entries()) {
+                const existingColor = state.cells.get(key);
+                if (existingColor !== undefined) {
+                    // Survival: S23
+                    if (count === 2 || count === 3) {
+                        nextCells.set(key, existingColor);
+                    }
+                } else if (count === 3) {
+                    // Birth: B3 -> inherit majority parent color
+                    const cols = neighborColors.get(key);
+                    let chosen = cols[0];
+                    if (cols[1] === cols[2]) chosen = cols[1];
+                    else if (cols[0] === cols[1] || cols[0] === cols[2]) chosen = cols[0];
+                    else chosen = cols[Math.floor(Math.random() * 3)];
+                    nextCells.set(key, chosen);
+                }
+            }
+
+            state.cells = nextCells;
+            state.generation += 1;
+            updateTelemetry();
+            scheduleAutoSave();
+
+            if (state.cells.size === 0 && state.isRunning) {
+                togglePlay(false);
+            }
+        }
+
+        function stepOnce() {
+            if (state.isRunning) togglePlay(false, true);
+            if (!state.startSnapshot && state.cells.size > 0) {
+                state.startSnapshot = new Map(state.cells);
+            }
+            SoundFX.step();
+            stepConway();
+            updateButtonsState();
+        }
+
+        function togglePlay(forceState = null, silent = false) {
+            const target = forceState !== null ? forceState : !state.isRunning;
+            if (target && state.cells.size === 0) {
+                showToast(t('toast_no_cells_fit'));
+                return;
+            }
+            if (target && !state.startSnapshot) {
+                state.startSnapshot = new Map(state.cells);
+            }
+            const changed = state.isRunning !== target;
+            state.isRunning = target;
+            state.lastStepTime = performance.now();
+            if (!silent && changed) {
+                if (state.isRunning) SoundFX.play();
+                else SoundFX.pause();
+            }
+            updateButtonsState();
+        }
+
+        function revertToStart() {
+            if (!state.startSnapshot) return;
+            if (state.isRunning) togglePlay(false, true);
+            state.cells = new Map(state.startSnapshot);
+            state.generation = 0;
+            SoundFX.revert();
+            updateTelemetry();
+            updateButtonsState();
+            scheduleAutoSave();
+            showToast(t('toast_reverted'));
+        }
+
+        function clearBoard() {
+            if (state.isRunning) togglePlay(false, true);
+            state.cells.clear();
+            state.generation = 0;
+            state.startSnapshot = null;
+            clearSelection();
+            SoundFX.clear();
+            updateTelemetry();
+            updateButtonsState();
+            scheduleAutoSave();
+            showToast(t('toast_cleared'));
+        }
+
+        /* =====================================================================
+           6. CAMERA CONTROLS (Zoom, Pan, Fit, Center)
+           ===================================================================== */
+        function updateZoomLabel() {
+            const pct = (state.cellSize / DEFAULT_CELL_SIZE) * 100;
+            const label = document.getElementById('zoom-label');
+            if (pct >= 10) label.textContent = `${Math.round(pct)}%`;
+            else label.textContent = `${pct.toFixed(1)}%`;
+        }
+
+        function zoomAtPoint(factor, screenX, screenY) {
+            const wx = screenToWorldX(screenX);
+            const wy = screenToWorldY(screenY);
+            const nextSize = Math.max(MIN_CELL_SIZE, Math.min(MAX_CELL_SIZE, state.cellSize * factor));
+            state.cellSize = nextSize;
+            state.camX = wx - (screenX - state.width * 0.5) / state.cellSize;
+            state.camY = wy + (screenY - state.height * 0.5) / state.cellSize;
+            updateZoomLabel();
+            positionSelectionActions();
+            scheduleAutoSave();
+        }
+
+        function zoomByFactor(factor) {
+            SoundFX.zoom(factor > 1);
+            zoomAtPoint(factor, state.width * 0.5, state.height * 0.5);
+        }
+
+        function centerOrigin(silent = false) {
+            if (!silent) SoundFX.click();
+            state.camX = 0;
+            state.camY = 0;
+            state.cellSize = DEFAULT_CELL_SIZE;
+            updateZoomLabel();
+            positionSelectionActions();
+            scheduleAutoSave();
+        }
+
+        function fitAllCells() {
+            if (state.cells.size === 0) {
+                centerOrigin(true);
+                SoundFX.click();
+                showToast(t('toast_no_cells_fit'));
+                return;
+            }
+            SoundFX.zoom(true);
+            let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+            for (const key of state.cells.keys()) {
+                const sep = key.indexOf(',');
+                const x = parseInt(key.slice(0, sep), 10);
+                const y = parseInt(key.slice(sep + 1), 10);
+                if (x < minX) minX = x;
+                if (x > maxX) maxX = x;
+                if (y < minY) minY = y;
+                if (y > maxY) maxY = y;
+            }
+            const spanW = Math.max(1, maxX - minX + 1);
+            const spanH = Math.max(1, maxY - minY + 1);
+            const padW = state.width * 0.72;
+            const padH = state.height * 0.68;
+            const targetSize = Math.min(padW / spanW, padH / spanH);
+
+            state.cellSize = Math.max(MIN_CELL_SIZE, Math.min(48, targetSize));
+            state.camX = (minX + maxX + 1) * 0.5;
+            state.camY = (minY + maxY + 1) * 0.5;
+            updateZoomLabel();
+            positionSelectionActions();
+            scheduleAutoSave();
+        }
+
+        /* =====================================================================
+           7. TOOLS, SELECTION, CLIPBOARD & PASTE PREVIEW
+           ===================================================================== */
+        function setTool(toolName, silent = false) {
+            if (toolName !== 'paste') {
+                document.getElementById('paste-bar').classList.add('hidden');
+            }
+            if (toolName !== 'select') {
+                clearSelection();
+            }
+            const changed = state.tool !== toolName;
+            state.tool = toolName;
+            ['brush', 'eraser', 'pan', 'select'].forEach(id => {
+                const btn = document.getElementById(`tool-${id}`);
+                if (btn) btn.classList.toggle('active', id === toolName);
+            });
+            if (!silent && changed) SoundFX.tool();
+            updateCanvasCursor();
+        }
+
+        function updateCanvasCursor() {
+            if (state.dragMode === 'pan') {
+                canvas.style.cursor = 'grabbing';
+            } else if (state.tool === 'pan') {
+                canvas.style.cursor = 'grab';
+            } else if (state.tool === 'select') {
+                canvas.style.cursor = 'crosshair';
+            } else if (state.tool === 'paste') {
+                canvas.style.cursor = 'copy';
+            } else {
+                canvas.style.cursor = 'default';
+            }
+        }
+
+        function normalizeSelection(sel) {
+            if (!sel) return null;
+            return {
+                minX: Math.min(sel.x1, sel.x2),
+                maxX: Math.max(sel.x1, sel.x2),
+                minY: Math.min(sel.y1, sel.y2),
+                maxY: Math.max(sel.y1, sel.y2)
+            };
+        }
+
+        function positionSelectionActions() {
+            const bar = document.getElementById('selection-actions');
+            if (!state.selection || state.dragMode === 'select') {
+                bar.classList.add('hidden');
+                return;
+            }
+            const b = normalizeSelection(state.selection);
+            const sx1 = worldToScreenX(b.minX);
+            const sx2 = worldToScreenX(b.maxX + 1);
+            const syTop = worldToScreenY(b.maxY + 1);
+
+            bar.classList.remove('hidden');
+            const rect = bar.getBoundingClientRect();
+            const centerX = (sx1 + sx2) * 0.5;
+            const left = Math.max(12, Math.min(state.width - rect.width - 12, centerX - rect.width * 0.5));
+            let top = syTop - rect.height - 12;
+            if (top < 66) top = Math.min(state.height - 96, worldToScreenY(b.minY) + 12);
+
+            bar.style.left = `${left}px`;
+            bar.style.top = `${top}px`;
+        }
+
+        function clearSelection() {
+            state.selection = null;
+            document.getElementById('selection-actions').classList.add('hidden');
+        }
+
+        function extractSelectionCells(removeAfter = false) {
+            if (!state.selection) return [];
+            const b = normalizeSelection(state.selection);
+            const extracted = [];
+            for (const [key, color] of Array.from(state.cells.entries())) {
+                const sep = key.indexOf(',');
+                const x = parseInt(key.slice(0, sep), 10);
+                const y = parseInt(key.slice(sep + 1), 10);
+                if (x >= b.minX && x <= b.maxX && y >= b.minY && y <= b.maxY) {
+                    extracted.push({ x, y, color });
+                    if (removeAfter) state.cells.delete(key);
+                }
+            }
+            if (extracted.length === 0) return [];
+
+            // Center extracted cells around (0, 0) for intuitive cursor placement
+            let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+            for (const c of extracted) {
+                if (c.x < minX) minX = c.x;
+                if (c.x > maxX) maxX = c.x;
+                if (c.y < minY) minY = c.y;
+                if (c.y > maxY) maxY = c.y;
+            }
+            const midX = Math.floor((minX + maxX) * 0.5);
+            const midY = Math.floor((minY + maxY) * 0.5);
+
+            return extracted.map(c => ({
+                dx: c.x - midX,
+                dy: c.y - midY,
+                color: c.color
+            }));
+        }
+
+        function copySelection() {
+            const cells = extractSelectionCells(false);
+            if (cells.length === 0) {
+                showToast(t('toast_empty_sel'));
+                return;
+            }
+            SoundFX.copy();
+            state.clipboard = { name: null, cells };
+            updateButtonsState();
+            clearSelection();
+            showToast(`${t('toast_copied')} ${cells.length}`);
+            enterPasteMode(t('paste_label'));
+        }
+
+        function cutSelection() {
+            const cells = extractSelectionCells(true);
+            if (cells.length === 0) {
+                showToast(t('toast_empty_sel'));
+                return;
+            }
+            SoundFX.copy();
+            state.clipboard = { name: null, cells };
+            state.startSnapshot = null;
+            updateTelemetry();
+            updateButtonsState();
+            clearSelection();
+            scheduleAutoSave();
+            showToast(`${t('toast_cut')} ${cells.length}`);
+            enterPasteMode(t('paste_label'));
+        }
+
+        function deleteSelection() {
+            if (!state.selection) return;
+            const cells = extractSelectionCells(true);
+            if (cells.length > 0) {
+                SoundFX.clear();
+                state.startSnapshot = null;
+                updateTelemetry();
+                scheduleAutoSave();
+            }
+            clearSelection();
+        }
+
+        function enterPasteMode(titleText) {
+            if (!state.clipboard || state.clipboard.cells.length === 0) return;
+            if (state.tool !== 'paste') state.prevToolBeforePaste = state.tool;
+            state.tool = 'paste';
+            ['brush', 'eraser', 'pan', 'select'].forEach(id => {
+                const btn = document.getElementById(`tool-${id}`);
+                if (btn) btn.classList.remove('active');
+            });
+            document.getElementById('paste-title').textContent = titleText || t('paste_label');
+            document.getElementById('paste-bar').classList.remove('hidden');
+            updateCanvasCursor();
+        }
+
+        function enterPasteModeFromClipboard() {
+            if (!state.clipboard) return;
+            SoundFX.click();
+            enterPasteMode(state.clipboard.name || t('paste_label'));
+        }
+
+        function cancelPasteMode() {
+            SoundFX.closeModal();
+            document.getElementById('paste-bar').classList.add('hidden');
+            setTool(state.prevToolBeforePaste || 'brush', true);
+        }
+
+        function rotateClipboard() {
+            if (!state.clipboard) return;
+            SoundFX.click();
+            // 90° clockwise in Y-up coords: (dx, dy) -> (dy, -dx)
+            state.clipboard.cells = state.clipboard.cells.map(c => ({
+                dx: c.dy,
+                dy: -c.dx,
+                color: c.color
+            }));
+        }
+
+        function flipClipboard() {
+            if (!state.clipboard) return;
+            SoundFX.click();
+            state.clipboard.cells = state.clipboard.cells.map(c => ({
+                dx: -c.dx,
+                dy: c.dy,
+                color: c.color
+            }));
+        }
+
+        function stampClipboardAt(gx, gy) {
+            if (!state.clipboard) return;
+            for (const c of state.clipboard.cells) {
+                state.cells.set(cellKey(gx + c.dx, gy + c.dy), c.color || state.activeColor);
+            }
+            state.startSnapshot = null;
+            updateTelemetry();
+            updateButtonsState();
+            scheduleAutoSave();
+            showToast(t('toast_pasted'));
+        }
+
+        function selectPatternForPaste(patternId) {
+            const p = PATTERNS.find(item => item.id === patternId);
+            if (!p) return;
+            let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+            for (const [x, y] of p.cells) {
+                if (x < minX) minX = x;
+                if (x > maxX) maxX = x;
+                if (y < minY) minY = y;
+                if (y > maxY) maxY = y;
+            }
+            const midX = Math.floor((minX + maxX) * 0.5);
+            const midY = Math.floor((minY + maxY) * 0.5);
+
+            state.clipboard = {
+                name: state.lang === 'ru' ? p.nameRu : p.nameEn,
+                cells: p.cells.map(([x, y]) => ({
+                    dx: x - midX,
+                    dy: y - midY,
+                    color: null // uses active brush color dynamically
+                }))
+            };
+            SoundFX.copy();
+            togglePatternsPopover(false, true);
+            updateButtonsState();
+            enterPasteMode(state.clipboard.name);
+        }
+
+        /* =====================================================================
+           8. CANVAS RENDERER (Adaptive Grid, Coordinate Axes & Numbering, Glow)
+           ===================================================================== */
+        function getNiceStep(minWorldStep) {
+            const pow = Math.pow(10, Math.floor(Math.log10(minWorldStep)));
+            const norm = minWorldStep / pow;
+            if (norm <= 1) return 1 * pow;
+            if (norm <= 2) return 2 * pow;
+            if (norm <= 5) return 5 * pow;
+            return 10 * pow;
+        }
+
+        function formatAxisNumber(n) {
+            const rounded = Math.round(n);
+            if (Math.abs(rounded) >= 1000000) return `${(rounded / 1000000).toFixed(1)}M`;
+            if (Math.abs(rounded) >= 10000) return `${(rounded / 1000).toFixed(0)}k`;
+            return String(rounded);
+        }
+
+        function drawAxisLabels(majorStep, minWX, maxWX, minWY, maxWY) {
+            const axisScreenX = worldToScreenX(0);
+            const axisScreenY = worldToScreenY(0);
+
+            ctx.font = '600 11px Inter, sans-serif';
+            ctx.textBaseline = 'middle';
+
+            // Keep X labels visible near the bottom or top if X-axis scrolls off screen
+            const clampedY = Math.max(62, Math.min(state.height - 86, axisScreenY));
+            const labelYOffset = clampedY > state.height - 108 ? -14 : 14;
+
+            const startX = Math.ceil(minWX / majorStep) * majorStep;
+            ctx.textAlign = 'center';
+            for (let x = startX; x <= maxWX; x += majorStep) {
+                if (Math.abs(x) < 1e-6) continue;
+                const sx = worldToScreenX(x);
+                if (sx < 56 || sx > state.width - 24) continue;
+                const txt = formatAxisNumber(x);
+                const w = ctx.measureText(txt).width + 8;
+                ctx.fillStyle = 'rgba(13, 16, 18, 0.78)';
+                ctx.fillRect(sx - w * 0.5, clampedY + labelYOffset - 8, w, 16);
+                ctx.fillStyle = '#9FB0B8';
+                ctx.fillText(txt, sx, clampedY + labelYOffset);
+            }
+
+            // Keep Y labels visible near the left or right if Y-axis scrolls off screen
+            const clampedX = Math.max(66, Math.min(state.width - 36, axisScreenX));
+            const labelOnRight = clampedX < 92;
+            const labelXOffset = labelOnRight ? 10 : -10;
+            ctx.textAlign = labelOnRight ? 'left' : 'right';
+
+            const startY = Math.ceil(minWY / majorStep) * majorStep;
+            for (let y = startY; y <= maxWY; y += majorStep) {
+                if (Math.abs(y) < 1e-6) continue;
+                const sy = worldToScreenY(y);
+                if (sy < 64 || sy > state.height - 90) continue;
+                const txt = formatAxisNumber(y);
+                const w = ctx.measureText(txt).width + 8;
+                const rectX = labelOnRight ? clampedX + labelXOffset - 4 : clampedX + labelXOffset - w + 4;
+                ctx.fillStyle = 'rgba(13, 16, 18, 0.78)';
+                ctx.fillRect(rectX, sy - 8, w, 16);
+                ctx.fillStyle = '#9FB0B8';
+                ctx.fillText(txt, clampedX + labelXOffset, sy);
+            }
+
+            // Origin (0) marker if visible
+            if (axisScreenX >= 52 && axisScreenX <= state.width - 20 && axisScreenY >= 54 && axisScreenY <= state.height - 84) {
+                ctx.textAlign = 'right';
+                ctx.fillStyle = '#34D399';
+                ctx.fillText('0', axisScreenX - 7, axisScreenY + 13);
+            }
+
+            // Subtle X and Y axis letter tags at edges
+            ctx.font = '700 12px Inter, sans-serif';
+            ctx.fillStyle = 'rgba(52, 211, 153, 0.85)';
+            ctx.textAlign = 'right';
+            ctx.fillText('X', state.width - 14, clampedY - 12);
+            ctx.textAlign = 'left';
+            ctx.fillText('Y', clampedX + 10, 68);
+        }
+
+        function render() {
+            const w = state.width;
+            const h = state.height;
+            const cs = state.cellSize;
+
+            // Background clear
+            ctx.fillStyle = '#0D1012';
+            ctx.fillRect(0, 0, w, h);
+
+            const minWX = screenToWorldX(0);
+            const maxWX = screenToWorldX(w);
+            const minWY = screenToWorldY(h);
+            const maxWY = screenToWorldY(0);
+
+            const majorStep = Math.max(1, getNiceStep(85 / cs));
+
+            // 1. Adaptive Grid Lines
+            if (state.settings.showGrid) {
+                // Fine 1-cell grid when zoomed in enough
+                if (cs >= 8) {
+                    const minorAlpha = Math.min(0.065, (cs - 8) / 220);
+                    ctx.strokeStyle = `rgba(255, 255, 255, ${minorAlpha.toFixed(3)})`;
+                    ctx.lineWidth = 1;
+                    ctx.beginPath();
+                    const x0 = Math.floor(minWX);
+                    const x1 = Math.ceil(maxWX);
+                    for (let x = x0; x <= x1; x++) {
+                        const sx = Math.round(worldToScreenX(x)) + 0.5;
+                        ctx.moveTo(sx, 0);
+                        ctx.lineTo(sx, h);
+                    }
+                    const y0 = Math.floor(minWY);
+                    const y1 = Math.ceil(maxWY);
+                    for (let y = y0; y <= y1; y++) {
+                        const sy = Math.round(worldToScreenY(y)) + 0.5;
+                        ctx.moveTo(0, sy);
+                        ctx.lineTo(w, sy);
+                    }
+                    ctx.stroke();
+                }
+
+                // Major adaptive grid lines (works even at 0.15px zoom!)
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.085)';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                const startX = Math.floor(minWX / majorStep) * majorStep;
+                for (let x = startX; x <= maxWX; x += majorStep) {
+                    const sx = Math.round(worldToScreenX(x)) + 0.5;
+                    ctx.moveTo(sx, 0);
+                    ctx.lineTo(sx, h);
+                }
+                const startY = Math.floor(minWY / majorStep) * majorStep;
+                for (let y = startY; y <= maxWY; y += majorStep) {
+                    const sy = Math.round(worldToScreenY(y)) + 0.5;
+                    ctx.moveTo(0, sy);
+                    ctx.lineTo(w, sy);
+                }
+                ctx.stroke();
+            }
+
+            // 2. Main Coordinate Axes (X & Y)
+            if (state.settings.showAxes) {
+                const axisX = worldToScreenX(0);
+                const axisY = worldToScreenY(0);
+                ctx.strokeStyle = 'rgba(52, 211, 153, 0.42)';
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                if (axisX >= -2 && axisX <= w + 2) {
+                    ctx.moveTo(axisX, 0);
+                    ctx.lineTo(axisX, h);
+                }
+                if (axisY >= -2 && axisY <= h + 2) {
+                    ctx.moveTo(0, axisY);
+                    ctx.lineTo(w, axisY);
+                }
+                ctx.stroke();
+            }
+
+            // 3. Draw Living Cells
+            const pad = cs >= 14 ? Math.min(2.2, cs * 0.1) : (cs >= 5 ? 0.6 : 0);
+            const drawSize = Math.max(1.25, cs - pad * 2);
+            const useRounded = cs >= 12;
+            const radius = useRounded ? Math.min(6, drawSize * 0.26) : 0;
+            const useGlow = state.settings.showGlow && cs >= 10 && state.cells.size <= 1600;
+
+            if (useGlow) {
+                ctx.shadowBlur = Math.min(14, cs * 0.45);
+            }
+
+            const visMinX = Math.floor(minWX) - 1;
+            const visMaxX = Math.ceil(maxWX) + 1;
+            const visMinY = Math.floor(minWY) - 1;
+            const visMaxY = Math.ceil(maxWY) + 1;
+
+            for (const [key, color] of state.cells.entries()) {
+                const sep = key.indexOf(',');
+                const gx = parseInt(key.slice(0, sep), 10);
+                if (gx < visMinX || gx > visMaxX) continue;
+                const gy = parseInt(key.slice(sep + 1), 10);
+                if (gy < visMinY || gy > visMaxY) continue;
+
+                const sx = worldToScreenX(gx) + pad;
+                const sy = worldToScreenY(gy + 1) + pad;
+
+                ctx.fillStyle = color;
+                if (useGlow) ctx.shadowColor = color;
+
+                if (useRounded) {
+                    ctx.beginPath();
+                    ctx.roundRect(sx, sy, drawSize, drawSize, radius);
+                    ctx.fill();
+                } else {
+                    ctx.fillRect(sx, sy, drawSize, drawSize);
+                }
+            }
+
+            if (useGlow) {
+                ctx.shadowBlur = 0;
+                ctx.shadowColor = 'transparent';
+            }
+
+            // 4. Hover Cell Preview (Brush / Eraser)
+            if (state.hasHover && (state.tool === 'brush' || state.tool === 'eraser') && cs >= 4) {
+                const hx = worldToScreenX(state.hoverCell.x);
+                const hy = worldToScreenY(state.hoverCell.y + 1);
+                if (state.tool === 'brush') {
+                    ctx.fillStyle = state.activeColor;
+                    ctx.globalAlpha = 0.34;
+                    ctx.fillRect(hx + pad, hy + pad, drawSize, drawSize);
+                    ctx.globalAlpha = 1;
+                    ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+                    ctx.lineWidth = 1;
+                    ctx.strokeRect(hx + 0.5, hy + 0.5, cs - 1, cs - 1);
+                } else {
+                    ctx.strokeStyle = 'rgba(249, 115, 22, 0.85)';
+                    ctx.lineWidth = 1.5;
+                    ctx.strokeRect(hx + 0.5, hy + 0.5, cs - 1, cs - 1);
+                }
+            }
+
+            // 5. Paste Ghost Preview
+            if (state.tool === 'paste' && state.clipboard && state.hasHover) {
+                const bx = state.hoverCell.x;
+                const by = state.hoverCell.y;
+                ctx.save();
+                for (const c of state.clipboard.cells) {
+                    const gx = bx + c.dx;
+                    const gy = by + c.dy;
+                    const sx = worldToScreenX(gx) + pad;
+                    const sy = worldToScreenY(gy + 1) + pad;
+                    ctx.fillStyle = c.color || state.activeColor;
+                    ctx.globalAlpha = 0.58;
+                    if (useRounded) {
+                        ctx.beginPath();
+                        ctx.roundRect(sx, sy, drawSize, drawSize, radius);
+                        ctx.fill();
+                    } else {
+                        ctx.fillRect(sx, sy, Math.max(2, drawSize), Math.max(2, drawSize));
+                    }
+                    if (cs >= 6) {
+                        ctx.globalAlpha = 0.9;
+                        ctx.strokeStyle = '#FFFFFF';
+                        ctx.lineWidth = 1;
+                        ctx.strokeRect(sx, sy, drawSize, drawSize);
+                    }
+                }
+                ctx.restore();
+            }
+
+            // 6. Selection Rectangle
+            if (state.selection) {
+                const b = normalizeSelection(state.selection);
+                const sx1 = worldToScreenX(b.minX);
+                const sx2 = worldToScreenX(b.maxX + 1);
+                const sy1 = worldToScreenY(b.maxY + 1);
+                const sy2 = worldToScreenY(b.minY);
+                const rw = sx2 - sx1;
+                const rh = sy2 - sy1;
+
+                ctx.save();
+                ctx.fillStyle = 'rgba(16, 185, 129, 0.14)';
+                ctx.fillRect(sx1, sy1, rw, rh);
+                ctx.strokeStyle = '#34D399';
+                ctx.lineWidth = 1.6;
+                ctx.setLineDash([6, 4]);
+                ctx.strokeRect(sx1, sy1, rw, rh);
+                ctx.restore();
+            }
+
+            // 7. Coordinate Numbering Labels (drawn on top for crisp legibility)
+            if (state.settings.showAxes) {
+                drawAxisLabels(majorStep, minWX, maxWX, minWY, maxWY);
+            }
+        }
+
+        /* =====================================================================
+           9. POINTER, TOUCH (PINCH ZOOM) & WHEEL INTERACTIONS
+           ===================================================================== */
+        function applyBrushOrEraserAt(sx, sy, isErase) {
+            const cell = screenToCell(sx, sy);
+            const key = cellKey(cell.x, cell.y);
+            if (key === state.lastDrawCellKey) return;
+            state.lastDrawCellKey = key;
+
+            if (isErase) {
+                if (state.cells.delete(key)) {
+                    state.startSnapshot = null;
+                    updateTelemetry();
+                    updateButtonsState();
+                    scheduleAutoSave();
+                }
+            } else {
+                state.cells.set(key, state.activeColor);
+                state.startSnapshot = null;
+                updateTelemetry();
+                updateButtonsState();
+                scheduleAutoSave();
+            }
+        }
+
+        function handlePointerDown(e) {
+            focusCanvasSafe();
+            togglePatternsPopover(false, true);
+            canvas.setPointerCapture(e.pointerId);
+            state.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+            // Two-finger touch -> Pinch zoom + pan
+            if (state.activePointers.size === 2) {
+                const pts = Array.from(state.activePointers.values());
+                state.pinchStartDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
+                state.pinchStartCellSize = state.cellSize;
+                state.pinchLastMid = { x: (pts[0].x + pts[1].x) * 0.5, y: (pts[0].y + pts[1].y) * 0.5 };
+                state.dragMode = 'pinch';
+                return;
+            }
+
+            const rect = canvas.getBoundingClientRect();
+            const sx = e.clientX - rect.left;
+            const sy = e.clientY - rect.top;
+            const cell = screenToCell(sx, sy);
+            state.hoverCell = cell;
+            state.hasHover = true;
+            state.isPointerDown = true;
+            state.lastDrawCellKey = null;
+
+            // Middle click or Right click -> Pan (or right-click erase in brush mode)
+            if (e.button === 1 || (e.button === 2 && state.tool !== 'brush')) {
+                state.dragMode = 'pan';
+                state.lastPanScreen = { x: sx, y: sy };
+                updateCanvasCursor();
+                return;
+            }
+            if (e.button === 2 && state.tool === 'brush') {
+                state.dragMode = 'erase';
+                applyBrushOrEraserAt(sx, sy, true);
+                return;
+            }
+
+            // Paste Mode: click places object
+            if (state.tool === 'paste') {
+                stampClipboardAt(cell.x, cell.y);
+                return;
+            }
+
+            // Active Left-Click / Single-Finger Tool
+            if (state.tool === 'pan') {
+                state.dragMode = 'pan';
+                state.lastPanScreen = { x: sx, y: sy };
+                updateCanvasCursor();
+            } else if (state.tool === 'select') {
+                state.dragMode = 'select';
+                state.selection = { x1: cell.x, y1: cell.y, x2: cell.x, y2: cell.y };
+                document.getElementById('selection-actions').classList.add('hidden');
+            } else if (state.tool === 'eraser') {
+                state.dragMode = 'erase';
+                applyBrushOrEraserAt(sx, sy, true);
+            } else {
+                state.dragMode = 'draw';
+                applyBrushOrEraserAt(sx, sy, false);
+            }
+        }
+
+        function handlePointerMove(e) {
+            const rect = canvas.getBoundingClientRect();
+            const sx = e.clientX - rect.left;
+            const sy = e.clientY - rect.top;
+
+            if (state.activePointers.has(e.pointerId)) {
+                state.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+            }
+
+            // Two-finger pinch-to-zoom + pan
+            if (state.activePointers.size === 2 && state.dragMode === 'pinch') {
+                const pts = Array.from(state.activePointers.values());
+                const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
+                const mid = { x: (pts[0].x + pts[1].x) * 0.5, y: (pts[0].y + pts[1].y) * 0.5 };
+
+                if (state.pinchLastMid) {
+                    const dx = mid.x - state.pinchLastMid.x;
+                    const dy = mid.y - state.pinchLastMid.y;
+                    state.camX -= dx / state.cellSize;
+                    state.camY += dy / state.cellSize;
+                }
+                const desiredSize = state.pinchStartCellSize * (dist / state.pinchStartDist);
+                const factor = desiredSize / state.cellSize;
+                zoomAtPoint(factor, mid.x - rect.left, mid.y - rect.top);
+                state.pinchLastMid = mid;
+                return;
+            }
+
+            const cell = screenToCell(sx, sy);
+            state.hoverCell = cell;
+            state.hasHover = true;
+            document.getElementById('stat-coords').textContent = `x: ${cell.x}, y: ${cell.y}`;
+
+            if (!state.isPointerDown) return;
+
+            if (state.dragMode === 'pan') {
+                const dx = sx - state.lastPanScreen.x;
+                const dy = sy - state.lastPanScreen.y;
+                state.camX -= dx / state.cellSize;
+                state.camY += dy / state.cellSize;
+                state.lastPanScreen = { x: sx, y: sy };
+                positionSelectionActions();
+            } else if (state.dragMode === 'draw') {
+                applyBrushOrEraserAt(sx, sy, false);
+            } else if (state.dragMode === 'erase') {
+                applyBrushOrEraserAt(sx, sy, true);
+            } else if (state.dragMode === 'select' && state.selection) {
+                state.selection.x2 = cell.x;
+                state.selection.y2 = cell.y;
+            }
+        }
+
+        function handlePointerUp(e) {
+            state.activePointers.delete(e.pointerId);
+            if (state.activePointers.size < 2 && state.dragMode === 'pinch') {
+                state.dragMode = null;
+                state.pinchLastMid = null;
+            }
+            if (state.activePointers.size === 0) {
+                const wasSelect = state.dragMode === 'select';
+                const wasPan = state.dragMode === 'pan';
+                state.isPointerDown = false;
+                state.dragMode = null;
+                state.lastDrawCellKey = null;
+                updateCanvasCursor();
+                if (wasSelect) positionSelectionActions();
+                if (wasPan) scheduleAutoSave();
+            }
+        }
+
+        canvas.addEventListener('pointerdown', handlePointerDown);
+        canvas.addEventListener('pointermove', handlePointerMove);
+        canvas.addEventListener('pointerup', handlePointerUp);
+        canvas.addEventListener('pointercancel', handlePointerUp);
+        canvas.addEventListener('pointerleave', () => {
+            if (!state.isPointerDown) state.hasHover = false;
+        });
+
+        canvas.addEventListener('wheel', (e) => {
+            e.preventDefault();
+            const rect = canvas.getBoundingClientRect();
+            const sx = e.clientX - rect.left;
+            const sy = e.clientY - rect.top;
+            const zoomFactor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
+            zoomAtPoint(zoomFactor, sx, sy);
+        }, { passive: false });
+
+        canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+        /* =====================================================================
+           10. KEYBOARD SHORTCUTS (Layout-independent e.code)
+           ===================================================================== */
+        window.addEventListener('keydown', (e) => {
+            const activeTag = document.activeElement && document.activeElement.tagName;
+            if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') return;
+
+            const exitScreen = document.getElementById('exit-screen');
+            const isOnMenu = exitScreen && !exitScreen.classList.contains('hidden');
+            if (isOnMenu) {
+                if (e.code === 'Escape' || e.code === 'Enter') {
+                    e.preventDefault();
+                    resumeFromExit();
+                }
+                return;
+            }
+
+            const code = e.code;
+            const mod = e.ctrlKey || e.metaKey;
+
+            if (code === 'Space') {
+                e.preventDefault();
+                if (!e.repeat) togglePlay();
+            } else if (code === 'Escape') {
+                e.preventDefault();
+                closeSettingsModal();
+                togglePatternsPopover(false, true);
+                clearSelection();
+                if (state.tool === 'paste') cancelPasteMode();
+            } else if (mod && code === 'KeyC') {
+                if (state.selection) {
+                    e.preventDefault();
+                    copySelection();
+                }
+            } else if (mod && code === 'KeyX') {
+                if (state.selection) {
+                    e.preventDefault();
+                    cutSelection();
+                }
+            } else if (mod && code === 'KeyV') {
+                if (state.clipboard) {
+                    e.preventDefault();
+                    enterPasteModeFromClipboard();
+                }
+            } else if (!mod && code === 'KeyB') {
+                setTool('brush');
+            } else if (!mod && code === 'KeyE') {
+                setTool('eraser');
+            } else if (!mod && code === 'KeyH') {
+                setTool('pan');
+            } else if (!mod && code === 'KeyS') {
+                setTool('select');
+            } else if (!mod && code === 'KeyR' && state.tool === 'paste') {
+                e.preventDefault();
+                rotateClipboard();
+            } else if (!mod && code === 'KeyM' && state.tool === 'paste') {
+                e.preventDefault();
+                flipClipboard();
+            } else if (!mod && code === 'KeyF') {
+                e.preventDefault();
+                fitAllCells();
+            } else if (code === 'Equal' || code === 'NumpadAdd') {
+                e.preventDefault();
+                zoomByFactor(1.25);
+            } else if (code === 'Minus' || code === 'NumpadSubtract') {
+                e.preventDefault();
+                zoomByFactor(0.8);
+            } else if ((code === 'Delete' || code === 'Backspace') && state.selection) {
+                e.preventDefault();
+                deleteSelection();
+            }
+        });
+
+        /* =====================================================================
+           11. SAVES, AUTOSAVE & JSON EXPORT / IMPORT
+           ===================================================================== */
+        function saveAutoSaveNow() {
+            clearTimeout(state.autoSaveTimer);
+            const payload = {
+                cells: Array.from(state.cells.entries()),
+                generation: state.generation,
+                camX: state.camX,
+                camY: state.camY,
+                cellSize: state.cellSize,
+                speed: state.speed
+            };
+            lsSet('epoch_autosave_v1', JSON.stringify(payload));
+        }
+
+        function scheduleAutoSave() {
+            clearTimeout(state.autoSaveTimer);
+            state.autoSaveTimer = setTimeout(saveAutoSaveNow, 400);
+        }
+
+        function savePreferences() {
+            lsSet('epoch_prefs_v1', JSON.stringify({
+                lang: state.lang,
+                settings: state.settings,
+                activeColor: state.activeColor
+            }));
+        }
+
+        function loadInitialState() {
+            // Load preferences
+            try {
+                const rawPrefs = lsGet('epoch_prefs_v1');
+                if (rawPrefs) {
+                    const p = JSON.parse(rawPrefs);
+                    if (p.lang === 'ru' || p.lang === 'en') state.lang = p.lang;
+                    if (p.settings) state.settings = { ...state.settings, ...p.settings };
+                    if (p.activeColor) state.activeColor = p.activeColor;
+                }
+            } catch {}
+
+            // Load autosaved board
+            let restored = false;
+            try {
+                const raw = lsGet('epoch_autosave_v1');
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (Array.isArray(parsed.cells)) {
+                        state.cells = new Map(parsed.cells);
+                        state.generation = typeof parsed.generation === 'number' ? parsed.generation : 0;
+                        if (typeof parsed.camX === 'number') state.camX = parsed.camX;
+                        if (typeof parsed.camY === 'number') state.camY = parsed.camY;
+                        if (typeof parsed.cellSize === 'number') {
+                            state.cellSize = Math.max(MIN_CELL_SIZE, Math.min(MAX_CELL_SIZE, parsed.cellSize));
+                        }
+                        if (typeof parsed.speed === 'number') {
+                            state.speed = Math.max(1, Math.min(60, Math.round(parsed.speed)));
+                        }
+                        restored = true;
+                    }
+                }
+            } catch {}
+
+            // If brand new session, seed a clean Glider near origin
+            if (!restored) {
+                const starter = [[1, 2], [2, 1], [0, 0], [1, 0], [2, 0]];
+                for (const [x, y] of starter) {
+                    state.cells.set(cellKey(x - 1, y - 1), '#10B981');
+                }
+            }
+
+            updateTelemetry();
+            syncSettingsToggles();
+        }
+
+        function getSavedSlots() {
+            try {
+                const raw = lsGet('epoch_saves_v1');
+                const arr = raw ? JSON.parse(raw) : [];
+                return Array.isArray(arr) ? arr : [];
+            } catch {
+                return [];
+            }
+        }
+
+        function setSavedSlots(slots) {
+            lsSet('epoch_saves_v1', JSON.stringify(slots));
+        }
+
+        function createNamedSave() {
+            const input = document.getElementById('save-name-input');
+            const name = input.value.trim() || `Epoch #${getSavedSlots().length + 1}`;
+            const slots = getSavedSlots();
+            slots.unshift({
+                id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+                name,
+                date: new Date().toISOString(),
+                generation: state.generation,
+                camX: state.camX,
+                camY: state.camY,
+                cellSize: state.cellSize,
+                cells: Array.from(state.cells.entries())
+            });
+            setSavedSlots(slots);
+            input.value = '';
+            renderSavesList();
+            SoundFX.save();
+            showToast(t('toast_saved'));
+        }
+
+        function loadNamedSave(id) {
+            const slot = getSavedSlots().find(s => s.id === id);
+            if (!slot) return;
+            if (state.isRunning) togglePlay(false, true);
+            state.cells = new Map(slot.cells || []);
+            state.generation = slot.generation || 0;
+            state.camX = typeof slot.camX === 'number' ? slot.camX : 0;
+            state.camY = typeof slot.camY === 'number' ? slot.camY : 0;
+            state.cellSize = typeof slot.cellSize === 'number'
+                ? Math.max(MIN_CELL_SIZE, Math.min(MAX_CELL_SIZE, slot.cellSize))
+                : DEFAULT_CELL_SIZE;
+            state.startSnapshot = null;
+            updateTelemetry();
+            updateZoomLabel();
+            updateButtonsState();
+            saveAutoSaveNow();
+            closeSettingsModal(true);
+            SoundFX.save();
+            showToast(t('toast_loaded'));
+        }
+
+        function deleteNamedSave(id) {
+            const next = getSavedSlots().filter(s => s.id !== id);
+            setSavedSlots(next);
+            SoundFX.clear();
+            renderSavesList();
+        }
+
+        function exportSavesJSON() {
+            const payload = {
+                app: 'Epoch',
+                version: 1,
+                exportedAt: new Date().toISOString(),
+                currentBoard: {
+                    generation: state.generation,
+                    camX: state.camX,
+                    camY: state.camY,
+                    cellSize: state.cellSize,
+                    cells: Array.from(state.cells.entries())
+                },
+                saves: getSavedSlots()
+            };
+            const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `epoch-saves-${new Date().toISOString().slice(0, 10)}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            SoundFX.save();
+            showToast(t('toast_exported'));
+        }
+
+        function importSavesJSON(event) {
+            const file = event.target.files && event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = () => {
+                try {
+                    const data = JSON.parse(reader.result);
+                    let importedCount = 0;
+                    const existing = getSavedSlots();
+                    if (Array.isArray(data.saves)) {
+                        for (const s of data.saves) {
+                            if (s && Array.isArray(s.cells)) {
+                                existing.unshift({
+                                    ...s,
+                                    id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6)
+                                });
+                                importedCount++;
+                            }
+                        }
+                    } else if (data && Array.isArray(data.cells)) {
+                        existing.unshift({
+                            id: Date.now().toString(36),
+                            name: data.name || 'Imported',
+                            date: new Date().toISOString(),
+                            generation: data.generation || 0,
+                            cells: data.cells
+                        });
+                        importedCount = 1;
+                    }
+                    setSavedSlots(existing);
+                    renderSavesList();
+                    SoundFX.save();
+                    showToast(`${t('toast_imported')} ${importedCount}`);
+                } catch {
+                    showToast(t('toast_import_err'));
+                }
+                event.target.value = '';
+            };
+            reader.readAsText(file);
+        }
+
+        /* =====================================================================
+           12. UI BUILDERS, SETTINGS, FPS INPUT & EXIT SCREEN
+           ===================================================================== */
+        function buildColorPalette() {
+            const container = document.getElementById('color-palette');
+            container.innerHTML = '';
+            COLOR_PRESETS.forEach((c, idx) => {
+                const btn = document.createElement('button');
+                btn.className = 'swatch-btn' + (state.activeColor.toLowerCase() === c.hex.toLowerCase() ? ' selected' : '');
+                btn.style.backgroundColor = c.hex;
+                btn.dataset.hex = c.hex;
+                btn.dataset.tooltipRaw = state.lang === 'ru' ? c.nameRu : c.nameEn;
+                btn.onclick = () => selectColor(c.hex, idx);
+                container.appendChild(btn);
+            });
+
+            const picker = document.getElementById('custom-color-input');
+            picker.value = state.activeColor;
+            picker.oninput = (e) => selectColor(e.target.value, 3);
+        }
+
+        function selectColor(hex, colorIdx = 0) {
+            state.activeColor = hex;
+            document.getElementById('custom-color-input').value = hex;
+            document.querySelectorAll('#color-palette .swatch-btn').forEach(b => {
+                b.classList.toggle('selected', b.dataset.hex.toLowerCase() === hex.toLowerCase());
+            });
+            SoundFX.color(colorIdx);
+            if (state.tool === 'eraser') setTool('brush', true);
+            savePreferences();
+        }
+
+        function renderPatternsList() {
+            const list = document.getElementById('patterns-list');
+            list.innerHTML = '';
+            PATTERNS.forEach(p => {
+                const card = document.createElement('button');
+                card.className = 'tactile-btn p-2.5 rounded-2xl text-left flex flex-col gap-0.5 hover:!border-emerald-400/50';
+                card.onclick = () => selectPatternForPaste(p.id);
+                card.innerHTML = `
+                    <div class="text-xs font-semibold text-[#EDF2F4]">${state.lang === 'ru' ? p.nameRu : p.nameEn}</div>
+                    <div class="text-[10px] text-[#8E9CA4]">${state.lang === 'ru' ? p.descRu : p.descEn}</div>
+                `;
+                list.appendChild(card);
+            });
+        }
+
+        function renderSavesList() {
+            const list = document.getElementById('saves-list');
+            const slots = getSavedSlots();
+            if (slots.length === 0) {
+                list.innerHTML = `<div class="text-center py-6 text-xs text-[#8E9CA4]">${t('saves_empty')}</div>`;
+                return;
+            }
+            list.innerHTML = '';
+            slots.forEach(slot => {
+                const dateStr = new Date(slot.date).toLocaleString(state.lang === 'ru' ? 'ru-RU' : 'en-US', {
+                    day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'
+                });
+                const row = document.createElement('div');
+                row.className = 'flex items-center justify-between gap-2 p-3 rounded-2xl bg-white/[0.035] border border-white/10';
+                row.innerHTML = `
+                    <div class="min-w-0">
+                        <div class="text-xs font-semibold text-[#EDF2F4] truncate"></div>
+                        <div class="text-[10px] text-[#8E9CA4] tabular-nums mt-0.5">${dateStr} • ${slot.cells.length} ${t('cells_short')}</div>
+                    </div>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <button class="tactile-btn px-3 py-1.5 rounded-xl text-[11px] font-semibold text-emerald-300 hover:!border-emerald-400/50">${t('btn_load')}</button>
+                        <button class="tactile-btn w-7 h-7 rounded-xl flex items-center justify-center hover:!text-rose-400 hover:!border-rose-400/50">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" d="M6 6l12 12M18 6L6 18"/></svg>
+                        </button>
+                    </div>
+                `;
+                row.querySelector('.truncate').textContent = slot.name;
+                const btns = row.querySelectorAll('button');
+                btns[0].onclick = () => loadNamedSave(slot.id);
+                btns[1].onclick = () => deleteNamedSave(slot.id);
+                list.appendChild(row);
+            });
+        }
+
+        function togglePatternsPopover(force = null, silent = false) {
+            const pop = document.getElementById('patterns-popover');
+            const isHidden = pop.classList.contains('hidden');
+            const show = force !== null ? force : isHidden;
+            const changed = show === isHidden;
+            pop.classList.toggle('hidden', !show);
+            if (!silent && changed) {
+                if (show) SoundFX.popoverOpen();
+                else SoundFX.closeModal();
+            }
+        }
+
+        function openSettingsModal(tab = 'settings') {
+            togglePatternsPopover(false, true);
+            const modal = document.getElementById('settings-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            SoundFX.gear();
+            switchSettingsTab(tab, true);
+        }
+
+        function closeSettingsModal(silent = false) {
+            const modal = document.getElementById('settings-modal');
+            const wasOpen = !modal.classList.contains('hidden');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+            if (!silent && wasOpen) SoundFX.closeModal();
+            focusCanvasSafe();
+        }
+
+        function switchSettingsTab(tab, silent = false) {
+            if (!silent) SoundFX.tab();
+            ['settings', 'saves', 'about'].forEach(id => {
+                const btn = document.getElementById(`tab-btn-${id}`);
+                const panel = document.getElementById(`tab-panel-${id}`);
+                const active = id === tab;
+                btn.className = active
+                    ? 'py-2 rounded-xl text-xs font-semibold transition-all bg-emerald-500/20 text-emerald-300 border border-emerald-400/35 cursor-pointer'
+                    : 'py-2 rounded-xl text-xs font-semibold transition-all text-[#8E9CA4] hover:text-[#EDF2F4] border border-transparent cursor-pointer';
+                panel.classList.toggle('hidden', !active);
+                panel.classList.toggle('flex', active);
+            });
+            if (tab === 'saves') renderSavesList();
+        }
+
+        function syncSettingsToggles() {
+            document.getElementById('toggle-axes').classList.toggle('on', state.settings.showAxes);
+            document.getElementById('toggle-grid').classList.toggle('on', state.settings.showGrid);
+            document.getElementById('toggle-glow').classList.toggle('on', state.settings.showGlow);
+            document.getElementById('toggle-sound').classList.toggle('on', state.settings.soundEnabled);
+
+            // Sync quick mute button in top-right HUD
+            const soundBtn = document.getElementById('btn-sound-quick');
+            const iconOn = document.getElementById('icon-sound-on');
+            const iconOff = document.getElementById('icon-sound-off');
+            if (soundBtn && iconOn && iconOff) {
+                const enabled = state.settings.soundEnabled;
+                iconOn.classList.toggle('hidden', !enabled);
+                iconOff.classList.toggle('hidden', enabled);
+                soundBtn.setAttribute('data-tooltip-key', enabled ? 'tip_sound_on' : 'tip_sound_off');
+                soundBtn.classList.toggle('opacity-65', !enabled);
+            }
+
+            const ruBtn = document.getElementById('lang-btn-ru');
+            const enBtn = document.getElementById('lang-btn-en');
+            ruBtn.className = state.lang === 'ru'
+                ? 'px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/25 text-emerald-300 cursor-pointer'
+                : 'px-3 py-1 rounded-full text-xs font-semibold text-[#8E9CA4] hover:text-[#EDF2F4] cursor-pointer';
+            enBtn.className = state.lang === 'en'
+                ? 'px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/25 text-emerald-300 cursor-pointer'
+                : 'px-3 py-1 rounded-full text-xs font-semibold text-[#8E9CA4] hover:text-[#EDF2F4] cursor-pointer';
+        }
+
+        function toggleSetting(key) {
+            const nextVal = !state.settings[key];
+            if (key === 'soundEnabled' && !nextVal) {
+                SoundFX.toggle(false);
+            }
+            state.settings[key] = nextVal;
+            if (key !== 'soundEnabled' || nextVal) {
+                SoundFX.toggle(nextVal);
+            }
+            syncSettingsToggles();
+            savePreferences();
+            if (key === 'soundEnabled') {
+                showToast(nextVal ? t('toast_sound_on') : t('toast_sound_off'));
+            }
+        }
+
+        function setLanguage(lang) {
+            if (state.lang !== lang) SoundFX.toggle(true);
+            state.lang = lang;
+            syncSettingsToggles();
+            applyTranslations();
+            buildColorPalette();
+            savePreferences();
+        }
+
+        function applyTranslations() {
+            document.documentElement.lang = state.lang;
+            document.querySelectorAll('[data-i18n]').forEach(el => {
+                const key = el.getAttribute('data-i18n');
+                el.textContent = t(key);
+            });
+            document.getElementById('save-name-input').placeholder = t('save_placeholder');
+            document.getElementById('play-label').textContent = state.isRunning ? t('btn_pause') : t('btn_play');
+            document.getElementById('speed-unit-dock').textContent = t('speed_unit');
+            syncSpeedControls();
+            renderPatternsList();
+            renderSavesList();
+        }
+
+        function syncSpeedControls(skipInputId = null) {
+            const dockSlider = document.getElementById('speed-slider');
+            const dockInput = document.getElementById('speed-input');
+            if (dockSlider) dockSlider.value = state.speed;
+            if (dockInput && skipInputId !== 'speed-input') dockInput.value = state.speed;
+        }
+
+        function setSpeed(rawValue, sourceInputId = null, clampInput = true) {
+            const parsed = parseInt(rawValue, 10);
+            if (isNaN(parsed)) {
+                if (clampInput) syncSpeedControls();
+                return;
+            }
+            const clamped = Math.max(1, Math.min(60, parsed));
+            state.speed = clamped;
+            syncSpeedControls(clampInput ? null : sourceInputId);
+            scheduleAutoSave();
+        }
+
+        function bindSpeedControls() {
+            const dockSlider = document.getElementById('speed-slider');
+            const dockInput = document.getElementById('speed-input');
+
+            dockSlider.addEventListener('input', (e) => setSpeed(e.target.value, null, true));
+
+            dockInput.addEventListener('input', (e) => setSpeed(e.target.value, dockInput.id, false));
+            dockInput.addEventListener('change', (e) => setSpeed(e.target.value, null, true));
+            dockInput.addEventListener('blur', (e) => setSpeed(e.target.value, null, true));
+            dockInput.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    setSpeed(e.target.value, null, true);
+                    dockInput.blur();
+                    focusCanvasSafe();
+                }
+            });
+        }
+
+        function updateTelemetry() {
+            document.getElementById('stat-gen').textContent = state.generation.toLocaleString();
+            document.getElementById('stat-cells').textContent = state.cells.size.toLocaleString();
+        }
+
+        function updateButtonsState() {
+            const playBtn = document.getElementById('btn-play');
+            const playLabel = document.getElementById('play-label');
+            const playIcon = document.getElementById('play-icon');
+            const dot = document.getElementById('status-dot');
+
+            playBtn.classList.toggle('running', state.isRunning);
+            playLabel.textContent = state.isRunning ? t('btn_pause') : t('btn_play');
+            playIcon.innerHTML = state.isRunning
+                ? '<path d="M5 4a1 1 0 011-1h2.5a1 1 0 011 1v12a1 1 0 01-1 1H6a1 1 0 01-1-1V4zm6.5 0a1 1 0 011-1H15a1 1 0 011 1v12a1 1 0 01-1 1h-2.5a1 1 0 01-1-1V4z"/>'
+                : '<path d="M6.3 3.7A1 1 0 005 4.5v11a1 1 0 001.5.86l9.5-5.5a1 1 0 000-1.72l-9.5-5.5a1 1 0 00-.2-.04z"/>';
+
+            dot.className = state.isRunning
+                ? 'w-2 h-2 rounded-full bg-orange-400 shadow-[0_0_8px_#FB923C] animate-pulse'
+                : 'w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34D399]';
+
+            document.getElementById('btn-revert').disabled = !state.startSnapshot;
+            document.getElementById('btn-paste-dock').disabled = !state.clipboard;
+        }
+
+        /* Main Menu / Exit Screen Workflow */
+        function exitGame() {
+            if (state.isRunning) {
+                state.isRunning = false;
+                updateButtonsState();
+            }
+            saveAutoSaveNow();
+            closeSettingsModal(true);
+            togglePatternsPopover(false, true);
+            clearSelection();
+            SoundFX.exit();
+            const screen = document.getElementById('exit-screen');
+            screen.classList.remove('hidden');
+            screen.classList.add('flex');
+        }
+
+        function resumeFromExit(silent = false) {
+            const screen = document.getElementById('exit-screen');
+            screen.classList.add('hidden');
+            screen.classList.remove('flex');
+            if (!silent) SoundFX.menuStart();
+            focusCanvasSafe();
+        }
+
+        function openSavesFromExit() {
+            resumeFromExit(true);
+            openSettingsModal('saves');
+        }
+
+        function startNewGameFromExit() {
+            resumeFromExit(true);
+            state.cells.clear();
+            state.generation = 0;
+            state.startSnapshot = null;
+            centerOrigin(true);
+            SoundFX.clear();
+            updateTelemetry();
+            updateButtonsState();
+            saveAutoSaveNow();
+            showToast(t('toast_cleared'));
+        }
+
+        /* =====================================================================
+           13. GLOBAL FIXED TOOLTIP SYSTEM (Viewport-clamped, never clipped)
+           ===================================================================== */
+        const tooltipEl = document.getElementById('global-tooltip');
+        let tooltipTarget = null;
+
+        function showTooltip(el) {
+            const key = el.getAttribute('data-tooltip-key');
+            const raw = el.getAttribute('data-tooltip-raw');
+            const text = key ? t(key) : raw;
+            if (!text) return;
+
+            tooltipTarget = el;
+            tooltipEl.textContent = text;
+            tooltipEl.classList.add('visible');
+
+            const r = el.getBoundingClientRect();
+            const tr = tooltipEl.getBoundingClientRect();
+            const margin = 10;
+
+            // Default above element; if too close to top, place below; if on left palette, place right
+            let left = r.left + r.width * 0.5 - tr.width * 0.5;
+            let top = r.top - tr.height - margin;
+
+            if (r.left < 64 && r.top > 90 && r.bottom < window.innerHeight - 90) {
+                left = r.right + margin;
+                top = r.top + r.height * 0.5 - tr.height * 0.5;
+            } else if (top < 12) {
+                top = r.bottom + margin;
+            }
+
+            left = Math.max(10, Math.min(window.innerWidth - tr.width - 10, left));
+            top = Math.max(10, Math.min(window.innerHeight - tr.height - 10, top));
+
+            tooltipEl.style.left = `${left}px`;
+            tooltipEl.style.top = `${top}px`;
+        }
+
+        function hideTooltip() {
+            tooltipTarget = null;
+            tooltipEl.classList.remove('visible');
+        }
+
+        document.addEventListener('pointerover', (e) => {
+            if (e.pointerType === 'touch') return;
+            const target = e.target.closest('[data-tooltip-key], [data-tooltip-raw]');
+            if (target) showTooltip(target);
+            else if (tooltipTarget) hideTooltip();
+        });
+
+        document.addEventListener('pointerout', (e) => {
+            if (!tooltipTarget) return;
+            const related = e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest('[data-tooltip-key], [data-tooltip-raw]');
+            if (related !== tooltipTarget) hideTooltip();
+        });
+
+        document.addEventListener('pointerdown', hideTooltip);
+
+        /* =====================================================================
+           14. CANVAS RESIZE & MAIN LOOP
+           ===================================================================== */
+        function resizeCanvas() {
+            state.dpr = window.devicePixelRatio || 1;
+            state.width = window.innerWidth;
+            state.height = window.innerHeight;
+            canvas.width = Math.floor(state.width * state.dpr);
+            canvas.height = Math.floor(state.height * state.dpr);
+            ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+            positionSelectionActions();
+        }
+
+        function mainLoop(timestamp) {
+            if (state.isRunning) {
+                const interval = 1000 / state.speed;
+                if (timestamp - state.lastStepTime >= interval) {
+                    stepConway();
+                    state.lastStepTime = timestamp;
+                }
+            }
+            render();
+            requestAnimationFrame(mainLoop);
+        }
+
+        window.onload = function () {
+            resizeCanvas();
+            loadInitialState();
+            buildColorPalette();
+            bindSpeedControls();
+            applyTranslations();
+            updateZoomLabel();
+            updateButtonsState();
+            focusCanvasSafe();
+            window.addEventListener('resize', resizeCanvas);
+            requestAnimationFrame(mainLoop);
+        };
+    </script>
+</body>
+</html>
