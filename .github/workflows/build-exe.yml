@@ -201,6 +201,7 @@ jobs:
             "build": {
               "appId": "com.epoch.life",
               "productName": "Epoch",
+              "publish": null,
               "directories": {
                 "buildResources": "build"
               },
@@ -238,7 +239,7 @@ jobs:
         shell: bash
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
-        run: npx electron-builder --win nsis portable
+        run: npx electron-builder --win nsis portable --publish never
 
       - name: Upload Epoch.exe Artifact
         uses: actions/upload-artifact@v4
