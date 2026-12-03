@@ -1,111 +1,112 @@
 name: Build Epoch EXE
 
 on:
-workflow_dispatch:
-push:
-branches:
-- main
-- master
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
 
 jobs:
-build-windows:
-runs-on: windows-latest
+  build-windows:
+    runs-on: windows-latest
 
-steps:
-  - name: Checkout repository
-    uses: actions/checkout@v4
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-  - name: Setup Node.js
-    uses: actions/setup-node@v4
-    with:
-      node-version: 20
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
 
-  - name: Prepare Desktop App Files
-    shell: bash
-    run: |
-      if [ ! -f "index.html" ] && [ -f "life_game.html" ]; then
-        cp "life_game.html" "index.html"
-      fi
+      - name: Prepare Desktop App Files
+        shell: bash
+        run: |
+          if [ ! -f "index.html" ] && [ -f "life_game.html" ]; then
+            cp "life_game.html" "index.html"
+          fi
 
-      if [ ! -f "index.html" ]; then
-        echo "ERROR: index.html not found!"
-        ls -la
-        exit 1
-      fi
+          if [ ! -f "index.html" ]; then
+            echo "ERROR: index.html not found!"
+            ls -la
+            exit 1
+          fi
 
-      cat << 'EOF' > main.js
-      const { app, BrowserWindow, Menu } = require('electron');
-      const path = require('path');
+          cat << 'EOF' > main.js
+          const { app, BrowserWindow, Menu } = require('electron');
+          const path = require('path');
 
-      function createWindow() {
-        Menu.setApplicationMenu(null);
+          function createWindow() {
+            Menu.setApplicationMenu(null);
 
-        const win = new BrowserWindow({
-          width: 1280,
-          height: 800,
-          minWidth: 640,
-          minHeight: 480,
-          title: 'Epoch',
-          backgroundColor: '#0D1012',
-          autoHideMenuBar: true,
-          webPreferences: {
-            contextIsolation: true,
-            nodeIntegration: false
+            const win = new BrowserWindow({
+              width: 1280,
+              height: 800,
+              minWidth: 640,
+              minHeight: 480,
+              title: 'Epoch',
+              backgroundColor: '#0D1012',
+              autoHideMenuBar: true,
+              webPreferences: {
+                contextIsolation: true,
+                nodeIntegration: false
+              }
+            });
+
+            win.loadFile(path.join(__dirname, 'index.html'));
           }
-        });
 
-        win.loadFile(path.join(__dirname, 'index.html'));
-      }
+          app.whenReady().then(() => {
+            createWindow();
+            app.on('activate', () => {
+              if (BrowserWindow.getAllWindows().length === 0) createWindow();
+            });
+          });
 
-      app.whenReady().then(() => {
-        createWindow();
-        app.on('activate', () => {
-          if (BrowserWindow.getAllWindows().length === 0) createWindow();
-        });
-      });
+          app.on('window-all-closed', () => {
+            if (process.platform !== 'darwin') app.quit();
+          });
+          EOF
 
-      app.on('window-all-closed', () => {
-        if (process.platform !== 'darwin') app.quit();
-      });
-      EOF
-
-      cat << 'EOF' > package.json
-      {
-        "name": "epoch",
-        "version": "1.0.0",
-        "description": "Epoch - Conway's Game of Life",
-        "author": "Epoch",
-        "main": "main.js",
-        "build": {
-          "appId": "com.epoch.life",
-          "productName": "Epoch",
-          "files": [
-            "main.js",
-            "index.html"
-          ],
-          "win": {
-            "target": "portable",
-            "signAndEditExecutable": false
-          },
-          "portable": {
-            "artifactName": "Epoch.exe"
+          cat << 'EOF' > package.json
+          {
+            "name": "epoch",
+            "version": "1.0.0",
+            "description": "Epoch - Conway's Game of Life",
+            "author": "Epoch",
+            "license": "MIT",
+            "main": "main.js",
+            "build": {
+              "appId": "com.epoch.life",
+              "productName": "Epoch",
+              "files": [
+                "main.js",
+                "index.html"
+              ],
+              "win": {
+                "target": "portable",
+                "signAndEditExecutable": false
+              },
+              "portable": {
+                "artifactName": "Epoch.exe"
+              }
+            }
           }
-        }
-      }
-      EOF
+          EOF
 
-  - name: Install Electron & Builder
-    shell: bash
-    run: npm install --save-dev electron electron-builder
+      - name: Install Electron & Builder
+        shell: bash
+        run: npm install --save-dev electron electron-builder
 
-  - name: Build Portable Epoch.exe
-    shell: bash
-    env:
-      CSC_IDENTITY_AUTO_DISCOVERY: "false"
-    run: npx electron-builder --win portable
+      - name: Build Portable Epoch.exe
+        shell: bash
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: npx electron-builder --win portable
 
-  - name: Upload Epoch.exe Artifact
-    uses: actions/upload-artifact@v4
-    with:
-      name: Epoch-Windows-EXE
-      path: dist/*.exe
+      - name: Upload Epoch.exe Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Epoch-Windows-EXE
+          path: dist/*.exe
